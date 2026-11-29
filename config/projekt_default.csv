@@ -1,0 +1,35 @@
+﻿Schluessel;Wert
+Projekt-Nr;
+Projekt-Name;
+Objektname;
+Firma;
+Plan-Nr;
+Bauherr;
+Bearbeiter;
+Index;
+E-Mail;
+Sprache;de
+Export-Detailstufe;2
+Trennzeichen;,
+Auto-Verkettung;0
+Phasen-Offset global;0
+Praefix;UC_Bauablauf
+Raster;1x1
+Farbe current_build;#ff0000
+Farbe current_demolish;#fff90a
+Farbe already_built;#555555
+Farbe bestand;#999999
+Phasen-Modus;separator
+Trim Anfang;0
+Trim Ende;0
+Regex-Muster;
+Regex-Flags;g
+Regex-Ersetzung;
+Standard-Attribuierung;ja
+Filter ohne Phaseninfo;nein
+BCF-Draufsicht;nein
+GIF-Dauern;ja
+PSets;
+Bauphase-Properties;
+Rueckbau-Properties;
+Status;"{""enabled"":true,""source"":{""type"":""pset"",""psetName"":""CH_Ing_Uebergeordnet"",""propertyName"":""Status""},""statuses"":[{""value"":""Baustelleneinrichtung"",""label"":""Baustelleneinrichtung"",""hex"":""#9C27B0""},{""value"":""Bauhilfsmassnahme"",""label"":""Bauhilfsmassnahme"",""hex"":""#4CAF50""},{""value"":""Drittprojekt"",""label"":""Drittprojekt"",""hex"":""#2196F3""}]}"

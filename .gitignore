@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+venv/
+
+# Build-Artefakte (PyInstaller / pip)
+build/
+dist/
+*.spec.bak
+
+# Lokale Test-/Tool-Ausgaben
+ausgabe/
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

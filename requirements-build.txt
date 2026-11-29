@@ -1,0 +1,3 @@
+# Build-Abhaengigkeiten fuer die PyInstaller-Onefile-Kompilierung (z.B. Windows)
+ifcopenshell>=0.8
+pyinstaller>=6.0

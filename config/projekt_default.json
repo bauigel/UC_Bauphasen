@@ -1,0 +1,76 @@
+{
+  "schema": "UC-Bauablauf-Projekt",
+  "version": 4,
+  "project": {
+    "number": "",
+    "name": "",
+    "object": "",
+    "company": "",
+    "client": "",
+    "author": "",
+    "planNumber": "",
+    "planIndex": "",
+    "email": ""
+  },
+  "language": "de",
+  "exportLevel": 2,
+  "phaseSeparator": ",",
+  "phaseParse": {
+    "mode": "separator",
+    "separator": ",",
+    "trimStart": 0,
+    "trimEnd": 0,
+    "regexPattern": "",
+    "regexFlags": "g",
+    "regexReplace": ""
+  },
+  "phaseManual": {},
+  "phaseChainStep": 0,
+  "phaseOffsetGlobal": 0,
+  "phaseOffsetPer": {},
+  "colors": {
+    "current_build": "#ff0000",
+    "current_demolish": "#fff90a",
+    "already_built": "#555555",
+    "bestand": "#999999"
+  },
+  "prefix": "UC_Bauablauf",
+  "topView": false,
+  "filterUnclassified": false,
+  "gifUseDurations": true,
+  "gridCols": 1,
+  "gridRows": 1,
+  "standard": true,
+  "attribution": {
+    "psets": [],
+    "propsBau": [],
+    "propsRueck": []
+  },
+  "status": {
+    "enabled": true,
+    "source": {
+      "type": "pset",
+      "psetName": "CH_Ing_Uebergeordnet",
+      "propertyName": "Status"
+    },
+    "statuses": [
+      {
+        "value": "Baustelleneinrichtung",
+        "label": "Baustelleneinrichtung",
+        "hex": "#9C27B0"
+      },
+      {
+        "value": "Bauhilfsmassnahme",
+        "label": "Bauhilfsmassnahme",
+        "hex": "#4CAF50"
+      },
+      {
+        "value": "Drittprojekt",
+        "label": "Drittprojekt",
+        "hex": "#2196F3"
+      }
+    ]
+  },
+  "annotations": {},
+  "viewpoint": null
+}

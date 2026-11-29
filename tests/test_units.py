@@ -1,0 +1,301 @@
+"""Unit-Tests: Phasen-Parsing, Datum-Modus, Kategorisierung, Settings, synthetisches IFC.
+
+Aufruf:  python -m unittest discover -s tests   (aus dem Projekt-Root)
+"""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
+
+from bauablauf.util import num_from_string, parse_ifc_date, js_str, hex_to_bcf, argb_to_ifc
+from bauablauf import phases as ph
+from bauablauf import categorize as cat
+from bauablauf.ifcmodel import Element, scan_ifc, extract_elements
+from bauablauf import settings as st
+
+
+def reset_phase_state():
+    ph.PHASE_PARSE.update({"mode": "separator", "separator": ",", "trimStart": 0, "trimEnd": 0,
+                           "regexPattern": "", "regexFlags": "g", "regexReplace": ""})
+    ph.PHASE_MANUAL.clear()
+    ph.PHASE_DATE = {"active": False, "order": {}, "info": [], "byOrdinal": {}, "ordToRaws": {}}
+    ph.PHASE_OFFSET["global"] = 0.0
+    ph.PHASE_OFFSET["perPhase"] = {}
+    ph.PHASE_CHAIN_STEP = 0.0
+
+
+class TestNumParsing(unittest.TestCase):
+    def test_num_from_string(self):
+        self.assertEqual(num_from_string("2,15", ","), 2.15)
+        self.assertEqual(num_from_string("Phase 3", ","), 3.0)
+        self.assertEqual(num_from_string("1.2.3", ","), 1.23)
+        self.assertEqual(num_from_string("Etappe_1,2", ","), 1.2)
+        self.assertIsNone(num_from_string("", ","))
+        self.assertIsNone(num_from_string("abc", ","))
+        self.assertEqual(num_from_string("-4,5", ","), -4.5)
+
+    def test_js_str(self):
+        self.assertEqual(js_str(3.0), "3")
+        self.assertEqual(js_str(0.5), "0.5")
+        self.assertEqual(js_str(11.01), "11.01")
+        self.assertEqual(js_str("x"), "x")
+
+    def test_parse_ifc_date(self):
+        self.assertIsNotNone(parse_ifc_date("2026-07-06"))
+        self.assertIsNotNone(parse_ifc_date("2026-07-27T16:48:00"))
+        self.assertIsNotNone(parse_ifc_date("27.07.2026 16:48"))
+        self.assertIsNotNone(parse_ifc_date("20260706"))
+        self.assertIsNone(parse_ifc_date("kein datum"))
+        self.assertIsNone(parse_ifc_date(5))
+        self.assertEqual(parse_ifc_date("2026-07-06"), parse_ifc_date("2026-07-06T00:00:00"))
+
+
+class TestCoerceAndDateMode(unittest.TestCase):
+    def setUp(self):
+        reset_phase_state()
+
+    def test_coerce_numeric(self):
+        self.assertEqual(ph.coerce_phase_val(3.0), 3.0)
+        self.assertEqual(ph.coerce_phase_val("7,2"), 7.2)
+        self.assertEqual(ph.coerce_phase_val(-1), -1.0)  # <-0-Filter erst in der Extraktion (numVal>=0)
+        self.assertIsNone(ph.coerce_phase_val(None))
+
+    def test_coerce_manual_override(self):
+        ph.PHASE_MANUAL["2026-07-06"] = 5.0
+        self.assertEqual(ph.coerce_phase_val("2026-07-06"), 5.0)
+
+    def test_date_mode_detection(self):
+        merged = {
+            "2026-01-01T00:00:00": {"count": 10, "type": "IFCDATETIME"},   # min -> Bestand (0)
+            "2026-07-06T00:00:00": {"count": 5, "type": "IFCDATETIME"},
+            "2026-08-01T00:00:00": {"count": 2, "type": "IFCDATETIME"},
+        }
+        self.assertTrue(ph.detect_date_mode(merged))
+        self.assertTrue(ph.PHASE_DATE["active"])
+        self.assertEqual(ph.PHASE_DATE["order"][str(parse_ifc_date("2026-01-01T00:00:00"))], 0)
+        self.assertEqual(ph.PHASE_DATE["order"][str(parse_ifc_date("2026-07-06T00:00:00"))], 1)
+        self.assertEqual(ph.PHASE_DATE["order"][str(parse_ifc_date("2026-08-01T00:00:00"))], 2)
+        self.assertEqual(ph.coerce_phase_val("2026-07-06T00:00:00"), 1.0)
+        self.assertEqual(ph.coerce_phase_val("2026-01-01T00:00:00"), 0.0)  # Bestand
+        self.assertEqual(len(ph.PHASE_DATE["info"]), 2)
+
+    def test_date_mode_not_triggered_for_numbers(self):
+        merged = {"3": {"count": 5, "type": "IFCREAL"}, "0": {"count": 2, "type": "IFCREAL"}}
+        self.assertFalse(ph.detect_date_mode(merged))
+
+    def test_date_durations(self):
+        merged = {
+            "2026-01-01T00:00:00": {"count": 1, "type": "IFCDATETIME"},
+            "2026-07-06T00:00:00": {"count": 1, "type": "IFCDATETIME"},
+            "2026-07-16T12:00:00": {"count": 1, "type": "IFCDATETIME"},
+        }
+        ph.detect_date_mode(merged)
+        ann = {}
+        ph.apply_date_phase_durations(ann)
+        # ord 1: 2026-07-06, ord 2: 2026-07-16 12:00 -> Dauer = 10.5 Tage
+        self.assertEqual(ann["Phase 1"]["durationDays"], 10.5)
+        self.assertEqual(ann["Phase 1"]["description"], "2026-07-06")
+        self.assertNotIn("durationDays", ann["Phase 2"])  # letzte Phase ohne Dauer
+
+
+class TestCategorize(unittest.TestCase):
+    def _el(self, gid, bp, rp, has=True, status=None):
+        return Element(global_id=gid, ifc_type="IFCWALL", bauphase=bp, rueckbauphase=rp,
+                       has_phase_info=has, status=status)
+
+    def setUp(self):
+        reset_phase_state()
+        cat.status_config["enabled"] = True
+        cat.status_config["statuses"] = [dict(s) for s in cat.DEFAULT_STATUSES]
+
+    def test_single_phase(self):
+        els = [self._el("a", 0, 0), self._el("b", 1, 0), self._el("c", 2, 0),
+               self._el("d", 1, 2), self._el("e", 5, 0), self._el("f", 0, 3),
+               self._el("g", 2, 0, status="Drittprojekt"), self._el("h", 9, 0, has=False)]
+        c = cat.categorize_elements(els, 2, False, False)
+        gids = {k: sorted(e["global_id"] for e in v) for k, v in c.items()}
+        self.assertEqual(gids["bestand"], ["a", "f"])  # f: bp=0, rp=3 > phase -> "Noch Bestand"
+        self.assertEqual(gids["already_built"], ["b"])
+        self.assertEqual(gids["current_build"], ["c"])
+        self.assertEqual(gids["current_demolish"], ["d"])
+        self.assertEqual(gids["hidden"], ["e"])
+        self.assertEqual(gids["unclassified"], ["h"])
+        self.assertEqual(gids["status_Drittprojekt"], ["g"])  # Status ueberlagert
+
+    def test_endzustand_und_bestand(self):
+        els = [self._el("a", 0, 0), self._el("b", 2, 0), self._el("c", 2, 3)]
+        c = cat.categorize_elements(els, 999999, False, True)
+        self.assertEqual([e["global_id"] for e in c["hidden"]], ["c"])
+        self.assertEqual(sorted(e["global_id"] for e in c["already_built"]), ["b"])
+        self.assertEqual([e["global_id"] for e in c["bestand"]], ["a"])
+        c = cat.categorize_elements(els, 0, True, False)
+        self.assertEqual([e["global_id"] for e in c["bestand"]], ["a"])
+        self.assertEqual(sorted(e["global_id"] for e in c["hidden"]), ["b", "c"])
+
+    def test_group_range(self):
+        els = [self._el("a", 7.1, 0), self._el("b", 7.2, 0), self._el("c", 7.15, 0),
+               self._el("d", 6, 0), self._el("e", 8, 0), self._el("f", 0, 7.15)]
+        group = {"label": "Phase 7.1+7.2", "phases": [7.1, 7.2], "isEnd": False, "isBest": False}
+        c = cat.categorize_for_phase_group(els, group)
+        gids = {k: sorted(e["global_id"] for e in v) for k, v in c.items()}
+        self.assertEqual(gids["current_build"], ["a", "b"])
+        self.assertEqual(gids["already_built"], ["c", "d"])  # bp=7.15 < phaseMax=7.2, rp=0 -> bereits gebaut
+        self.assertEqual(gids["hidden"], ["e", "f"])  # e: bp>max; f: rp in Luecke zwischen Sub-Phasen
+
+    def test_colors(self):
+        self.assertEqual(hex_to_bcf("#fff90a"), "FFFFF90A")
+        self.assertAlmostEqual(argb_to_ifc("80FFF90A")["t"], 1 - 128 / 255)  # wie JS: 1-a/255
+        self.assertEqual(cat.sv_color("current_build"), [255, 0, 0, 255])
+        self.assertEqual(cat.sv_color("current_demolish"), [255, 249, 10, 128])
+
+
+SYNTH_IFC = """ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('test.ifc','2026-01-01T00:00:00',('a'),('b'),'x','y','z');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCPROJECT('projGID',$,'P',$,$,$,$,$,$);
+#2=IFCPROPERTYSINGLEVALUE('Bauphase',$,IFCDATETIME('2026-07-06T00:00:00'),$);
+#3=IFCPROPERTYSINGLEVALUE('Rueckbauphase',$,IFCDATETIME('2026-01-01T00:00:00'),$);
+#4=IFCPROPERTYSINGLEVALUE('Status',$,IFCLABEL('Baustelleneinrichtung'),$);
+#5=IFCPROPERTYSET('psetCH',$,'CH_Ing_Uebergeordnet',$,(#2,#3,#4));
+#6=IFCRELDEFINESBYPROPERTIES('rel1',$,$,$,(#10),#5);
+#10=IFCWALL('wallGID1',$,'W1',$,$,$,$,$);
+#20=IFCPROPERTYSINGLEVALUE('Bauphase',$,IFCLABEL('Etappe 2,5'),$);
+#21=IFCPROPERTYSINGLEVALUE('Rueckbauphase',$,IFCREAL(0.),$);
+#22=IFCPROPERTYSET('psetTX',$,'CH_Ing_Uebergeordnet',$,(#20,#21));
+#23=IFCRELDEFINESBYPROPERTIES('rel2',$,$,$,(#11),#22);
+#11=IFCSLAB('slabGID1',$,'S1',$,$,$,$,$);
+ENDSEC;
+END-ISO-10303-21;
+"""
+
+
+class TestSyntheticIfc(unittest.TestCase):
+    """Synthetisches IFC: Datum-Modus + Text-Extraktion + Status via ifcopenshell."""
+
+    @classmethod
+    def setUpClass(cls):
+        reset_phase_state()
+        cls.tmp = tempfile.mkdtemp(prefix="bauablauf_synth_")
+        cls.path = os.path.join(cls.tmp, "synth.ifc")
+        with open(cls.path, "w", encoding="utf-8") as fh:
+            fh.write(SYNTH_IFC)
+        psets, bau, rueck = ["CH_Ing_Uebergeordnet"], ["Bauphase"], ["Rueckbauphase"]
+        cls.scan = scan_ifc(cls.path, psets, bau, rueck)
+        from bauablauf.ifcmodel import merge_typed_values
+        merged = merge_typed_values([cls.scan])
+        cls.date_active = ph.detect_date_mode(merged)
+        cls.elements, cls.status_map = extract_elements(
+            cls.path, psets, bau, rueck,
+            status_source={"type": "pset", "psetName": "CH_Ing_Uebergeordnet", "propertyName": "Status"})
+
+    def setUp(self):
+        reset_phase_state()
+
+    def test_scan_typed_values(self):
+        # Rohwerte enthalten IfcDateTime-Strings und den Text 'Etappe 2,5'
+        raws = set(self.scan.typed_values)
+        self.assertIn("2026-07-06T00:00:00", raws)
+        self.assertIn("Etappe 2,5", raws)
+        self.assertEqual(self.scan.typed_values["2026-07-06T00:00:00"]["type"], "IFCDATETIME")
+
+    def test_date_mode_and_elements(self):
+        self.assertTrue(self.date_active)
+        by_gid = {e.global_id: e for e in self.elements}
+        wall = by_gid["wallGID1"]
+        # 2026-07-06 -> Ordnungszahl 1 (2026-01-01 ist min -> Bestand 0)
+        self.assertEqual(wall.bauphase, 1.0)
+        self.assertEqual(wall.rueckbauphase, 0.0)
+        self.assertTrue(wall.has_phase_info)
+        self.assertEqual(self.status_map.get("wallGID1"), "Baustelleneinrichtung")
+
+    def test_ifc2x3_datetime_tuple(self):
+        """IFC2X3: ifcopenshell liefert IfcDateTime als 1-Tupel -> muss wie JS-String aufgeloest werden."""
+        ifc2x3 = SYNTH_IFC.replace("FILE_SCHEMA(('IFC4'))", "FILE_SCHEMA(('IFC2X3'))")
+        p = os.path.join(tempfile.mkdtemp(prefix="bauablauf_2x3_"), "synth2x3.ifc")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(ifc2x3)
+        reset_phase_state()
+        scan = scan_ifc(p, ["CH_Ing_Uebergeordnet"], ["Bauphase"], ["Rueckbauphase"])
+        self.assertIn("2026-07-06T00:00:00", scan.typed_values)   # Tupel aufgeloest, nicht "('...',)"
+        self.assertEqual(scan.typed_values["2026-07-06T00:00:00"]["type"], "IFCDATETIME")
+        merged = {k: v for k, v in scan.typed_values.items()}
+        self.assertTrue(ph.detect_date_mode(merged))
+        els, smap = extract_elements(p, ["CH_Ing_Uebergeordnet"], ["Bauphase"], ["Rueckbauphase"])
+        wall = next(e for e in els if e.global_id == "wallGID1")
+        self.assertEqual(wall.bauphase, 1.0)   # 2026-07-06 -> Ordnungszahl 1 (2026-01-01 = Bestand)
+        self.assertEqual(wall.rueckbauphase, 0.0)
+
+    def test_text_extraction(self):
+        reset_phase_state()
+        # ohne Datum-Modus: 'Etappe 2,5' -> 2.5
+        self.assertEqual(ph.coerce_phase_val("Etappe 2,5"), 2.5)
+        ph.PHASE_PARSE["mode"] = "regex"
+        ph.PHASE_PARSE["regexPattern"] = r"^Etappe "
+        ph.PHASE_PARSE["regexReplace"] = ""
+        self.assertEqual(ph.coerce_phase_val("Etappe 2,5"), 2.5)
+        ph.PHASE_PARSE["mode"] = "trim"
+        ph.PHASE_PARSE["trimStart"] = 7
+        self.assertEqual(ph.coerce_phase_val("Etappe 2,5"), 2.5)
+
+
+class TestInitConfig(unittest.TestCase):
+    def test_init_config_template(self):
+        """--init-config schreibt eine ladbare Default-Vorlage (JSON + CSV)."""
+        import json as jsonmod
+        from bauablauf.cli import run
+        tmp = tempfile.mkdtemp(prefix="bauablauf_cfg_")
+        pj, pc = os.path.join(tmp, "default.json"), os.path.join(tmp, "default.csv")
+        self.assertEqual(run(["--init-config", pj]), 0)
+        self.assertEqual(run(["--init-config", pc]), 0)
+        d = jsonmod.load(open(pj, encoding="utf-8"))
+        self.assertEqual(d["schema"], "UC-Bauablauf-Projekt")
+        self.assertEqual(d["version"], 4)
+        self.assertEqual(d["phaseSeparator"], ",")
+        self.assertTrue(d["standard"])
+        self.assertEqual(d["status"]["statuses"][0]["value"], "Baustelleneinrichtung")
+        # CSV-Vorlage muss wieder ladbar sein und gleiche Werte liefern
+        d2 = st.load_project_file(pc)
+        self.assertEqual(d2["phaseSeparator"], ",")
+        self.assertTrue(d2["standard"])
+        self.assertEqual(d2["status"]["enabled"], True)
+
+
+class TestSettings(unittest.TestCase):
+    def test_csv_roundtrip_keys(self):
+        d = st.default_project_data()
+        d["project"]["number"] = "1234.56"
+        d["phaseManual"] = {"roh": 2.5}
+        d["annotations"] = {"Phase 2": {"description": "Test", "durationDays": 10}}
+        import tempfile, os
+        p = os.path.join(tempfile.mkdtemp(), "p.csv")
+        st.save_project_file(d, p)
+        raw = open(p, "rb").read()
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))  # BOM
+        self.assertIn(b"\r\n", raw)                       # CRLF
+        d2 = st.load_project_file(p)
+        self.assertEqual(d2["project"]["number"], "1234.56")
+        self.assertEqual(d2["phaseManual"]["roh"], 2.5)
+        self.assertEqual(d2["annotations"]["Phase 2"]["description"], "Test")
+        self.assertEqual(d2["annotations"]["Phase 2"]["durationDays"], 10.0)
+
+    def test_extraction_csv(self):
+        import tempfile, os
+        p = os.path.join(tempfile.mkdtemp(), "ex.csv")
+        st.write_extraction_csv([{"raw": "Etappe 2,5", "count": 3, "res": 2.5, "manual": None},
+                                 {"raw": "x", "count": 1, "res": None, "manual": 7.0}], p)
+        t = open(p, encoding="utf-8-sig", newline="").read()
+        lines = t.split("\r\n")
+        self.assertEqual(lines[0], '"Attributwert";"Anzahl";"Ergebnis";"Manuell"')
+        self.assertIn('"Etappe 2,5";"3";"2.5";""', lines[1])
+        m = st.parse_extraction_csv(p)
+        self.assertEqual(m, {"x": 7.0})
+
+
+if __name__ == "__main__":
+    unittest.main()
