@@ -53,7 +53,7 @@ Beispiele:
 ./bauablauf.py --glob "modelle/*.ifc" --out ausgabe/
 ```
 
-## Exporte (Auswahl über `--export all|bcsv,bcr,bcf,xml,timeliner`)
+## Exporte (Auswahl über `--export all|bcsv,bcr,bcf,xml,timeliner,errors`)
 
 | Datei | Inhalt |
 |---|---|
@@ -62,6 +62,7 @@ Beispiele:
 | `<prefix>.bcf` | BCF 2.1 (ZIP, stored): je Phase ein Topic mit markup/viewpoint + 1×1-Platzhalter-Snapshot (kein WebGL in der Konsole) |
 | `<prefix>_Searchsets.xml` | Navisworks Selectionsets je Bau-/Rueckbauphasen-Rohwert |
 | `<prefix>_Timeliner.csv` | Navisworks TimeLiner: `SyncID,Name` mit `BP_<p>` / `RB_<p>` (BOM+LF) |
+| `<prefix>_Errors.csv` | Error-Log: Objekte, deren Bauphase/Rueckbauphase **nicht konvertiert** werden konnte — Spalten `Dateiname;GUID;Objektname;Bauphase;Rueckbauphase` (Rohwerte, BOM+CRLF) |
 
 Bild-Exporte (PNG/JPEG/PDF/GIF) und der gefärbte IFC-Export sind **nicht**
 Bestandteil (erfordern 3D-Rendering; bewusst weggelassen).

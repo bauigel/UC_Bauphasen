@@ -31,6 +31,7 @@ from .ifcmodel import scan_ifc, extract_elements, merge_typed_values, collect_va
 from .export_bimcollab import export_bcsv, export_bcr
 from .export_navisworks import export_searchsets, export_timeliner
 from .export_bcf import export_bcf
+from .export_errors import export_errors_csv
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -48,7 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--save-settings", metavar="DATEI",
                    help="Projekteinstellungen speichern (JSON oder CSV, an der Endung)")
     p.add_argument("--export", default="all",
-                   help="Kommagetrennte Liste: all,bcsv,bcr,bcf,xml,timeliner (Default: all)")
+                   help="Kommagetrennte Liste: all,bcsv,bcr,bcf,xml,timeliner,errors (Default: all)")
     p.add_argument("--prefix", help="Export-Praefix (Default: UC_Bauablauf bzw. aus Settings)")
     p.add_argument("--email", help="Autor fuer BCF/BCSV (Default: Projekt-E-Mail oder 'WebApp')")
 
@@ -279,17 +280,19 @@ def run(argv=None) -> int:
     else:
         log("numerischer Modus (keine Datumserkennung)")
 
-    # 7) Pass 2: Elemente + Status sequentiell extrahieren (je Datei wieder oeffnen + freigeben)
+    # 7) Pass 2: Elemente + Status + Error-Log sequentiell extrahieren (je Datei wieder oeffnen + freigeben)
     elements = []
     status_map = {}
+    all_errors = []
     for path in ifc_files:
         if not os.path.isfile(path):
             continue
-        els, smap = extract_elements(path, cfg["psets"], cfg["propsBau"], cfg["propsRueck"],
-                                     status_source=status_config["source"],
-                                     status_enabled=status_config["enabled"])
+        els, smap, errs = extract_elements(path, cfg["psets"], cfg["propsBau"], cfg["propsRueck"],
+                                           status_source=status_config["source"],
+                                           status_enabled=status_config["enabled"])
         elements.extend(els)
         status_map.update(smap)   # spaetere Datei ueberschreibt (wie im HTML-Tool)
+        all_errors.extend(errs)
     for e in elements:
         e.status = status_map.get(e.global_id)
     if not elements:
@@ -361,7 +364,7 @@ def run(argv=None) -> int:
     allowed = {0} | {p for g in groups for p in g["phases"] if isinstance(p, (int, float))}
 
     # 12) Exporte
-    exports = {"bcsv", "bcr", "bcf", "xml", "timeliner"} if args.export == "all" else set(_split_csv(args.export))
+    exports = {"bcsv", "bcr", "bcf", "xml", "timeliner", "errors"} if args.export == "all" else set(_split_csv(args.export))
     if "bcsv" in exports:
         export_bcsv(os.path.join(args.out, f"{pfx}_Smartviews.bcsv"), groups, bau_props, rueck_props,
                     user=email, valid_demo=valid_demo, status_src=status_config["source"])
@@ -400,6 +403,10 @@ def run(argv=None) -> int:
             bau_vals = {e.bauphase for e in elements}
             rueck_vals = {e.rueckbauphase for e in elements}
             export_timeliner(os.path.join(args.out, f"{pfx}_Timeliner.csv"), bau_vals, rueck_vals, allowed)
+    if "errors" in exports:
+        export_errors_csv(os.path.join(args.out, f"{pfx}_Errors.csv"), all_errors)
+        if all_errors:
+            log(f"{len(all_errors)} Objekt(e) mit nicht konvertierbaren Phasen-Werten — siehe {pfx}_Errors.csv", "warn")
 
     # 13) Optionale Zusatz-Ausgaben
     if args.extract_csv:

@@ -59,12 +59,23 @@ class Element:
 
 
 @dataclass
+class PhaseError:
+    """Objekt, dessen Bauphase-/Rueckbauphase-Rohwert nicht in eine Phase konvertiert werden konnte."""
+    file: str
+    global_id: str
+    name: str
+    bau_raw: str
+    rueck_raw: str
+
+
+@dataclass
 class FileData:
     """Pro IFC-Datei extrahierte, speicherschonende Daten (Modell wird danach freigegeben)."""
     name: str
     schema: str
     elements: list[Element] = field(default_factory=list)
     status_map: dict = field(default_factory=dict)          # globalId -> status
+    errors: list[PhaseError] = field(default_factory=list)  # nicht konvertierbare Phasen-Werte
     pset_props: dict = field(default_factory=dict)           # psetName -> set(propName)
     typed_values: dict = field(default_factory=dict)          # raw -> {"count":int, "type":str} (alle Ziel-PSets/Props)
     searchset_raws: dict = field(default_factory=dict)        # (pset, prop) -> {raw: type}
@@ -249,20 +260,35 @@ def scan_ifc(path: str, psets: list[str], props_bau: list[str], props_rueck: lis
     return data
 
 
+def _prop_raw(prop) -> str:
+    """Rohwert als String (JS String(resolveValue(...))), leer = kein Wert."""
+    v = _resolve(_value_node(prop))
+    if v is None:
+        return ""
+    return js_str(v)
+
+
 def extract_elements(path: str, psets: list[str], props_bau: list[str], props_rueck: list[str],
-                     status_source: dict | None = None, status_enabled: bool = True) -> tuple[list[Element], dict]:
-    """Pass 2: Elemente mit Bauphase/Rueckbauphase + Status-Map extrahieren, Modell freigeben.
+                     status_source: dict | None = None, status_enabled: bool = True
+                     ) -> tuple[list[Element], dict, list[PhaseError]]:
+    """Pass 2: Elemente mit Bauphase/Rueckbauphase + Status-Map + Error-Log extrahieren, Modell freigeben.
 
     Muss nach detect_date_mode laufen, damit coerce_phase_val den Datum-Modus kennt.
     Entspricht getElementsWithPhases + getElementStatusMap des HTML-Tools.
+
+    Rueckgabe: (elements, status_map, errors) — errors enthaelt pro Objekt, dessen
+    Bauphase-/Rueckbauphase-Rohwert nicht in eine gueltige Phase konvertiert werden
+    konnte (kein/ungueltiger/negativer Wert), einen PhaseError mit den Rohwerten.
     """
     f, schema = _open(path)
+    file_name = path.split("/")[-1]
     target_psets = set(psets)
     all_props = set(props_bau) | set(props_rueck)
     elem_psets, elem_type_psets = _elem_to_psets(f)
 
     processed: set[str] = set()
     elements: list[Element] = []
+    errors: list[PhaseError] = []
     candidate_ids = set(elem_psets.keys()) | set(elem_type_psets.keys())
     for eid in candidate_ids:
         ent = f[eid]
@@ -275,6 +301,10 @@ def extract_elements(path: str, psets: list[str], props_bau: list[str], props_ru
         bauphase = None
         rueckbauphase = None
         has_phase_info = False
+        raw_bau = ""
+        raw_rueck = ""
+        err_bau = False
+        err_rueck = False
         for pset in list(elem_psets.get(eid, [])) + list(elem_type_psets.get(eid, [])):
             if pset.is_a() != "IfcPropertySet":
                 continue
@@ -284,13 +314,30 @@ def extract_elements(path: str, psets: list[str], props_bau: list[str], props_ru
                 pn = prop.Name
                 if not pn or str(pn) not in all_props:
                     continue
+                raw = _prop_raw(prop)
                 num = _prop_num(prop)
-                if num is not None and math.isfinite(num) and num >= 0:
+                valid = num is not None and math.isfinite(num) and num >= 0
+                if str(pn) in props_bau:
+                    if raw:
+                        raw_bau = raw
+                    if raw and not valid:
+                        err_bau = True
+                if str(pn) in props_rueck:
+                    if raw:
+                        raw_rueck = raw
+                    if raw and not valid:
+                        err_rueck = True
+                if valid:
                     has_phase_info = True
                     if str(pn) in props_bau:
                         bauphase = num
                     if str(pn) in props_rueck:
                         rueckbauphase = num
+        if err_bau or err_rueck:
+            nm = getattr(ent, "Name", None)
+            errors.append(PhaseError(file=file_name, global_id=gid,
+                                     name=nm if isinstance(nm, str) else "",
+                                     bau_raw=raw_bau, rueck_raw=raw_rueck))
         bp = bauphase if bauphase is not None else 0.0
         rp = rueckbauphase if rueckbauphase is not None else 0.0
         # Plausibilitaetsregel: Rueckbau am/vor dem Bau -> 0
@@ -338,19 +385,20 @@ def extract_elements(path: str, psets: list[str], props_bau: list[str], props_ru
                                 break
                     if gid in status_map:
                         break
-    log(f"Extrahiert: {path.split('/')[-1]} — {len(elements)} Elemente mit Property-Bezug, "
-        f"{len(status_map)} Status-Werte", "ok")
+    log(f"Extrahiert: {file_name} — {len(elements)} Elemente mit Property-Bezug, "
+        f"{len(status_map)} Status-Werte, {len(errors)} nicht konvertierbare Werte", "ok")
     _free(f)
-    return elements, status_map
+    return elements, status_map, errors
 
 
 def load_ifc(path: str, psets: list[str], props_bau: list[str], props_rueck: list[str],
              status_source: dict | None = None, status_enabled: bool = True) -> FileData:
     """Komfortfunktion (scan + extract in einem Durchlauf, nur wenn Datum-Modus inaktiv)."""
     data = scan_ifc(path, psets, props_bau, props_rueck)
-    elements, status_map = extract_elements(path, psets, props_bau, props_rueck, status_source, status_enabled)
+    elements, status_map, errors = extract_elements(path, psets, props_bau, props_rueck, status_source, status_enabled)
     data.elements = elements
     data.status_map = status_map
+    data.errors = errors
     return data
 
 
@@ -365,7 +413,10 @@ def merge_file_data(all_elements: list[Element], file_datas: list[FileData]) -> 
         for e in fd.elements:
             e.status = status_map.get(e.global_id)
             elements.append(e)
-    return elements, status_map
+    errors: list[PhaseError] = []
+    for fd in file_datas:
+        errors.extend(fd.errors)
+    return elements, status_map, errors
 
 
 def merge_typed_values(file_datas: list[FileData]) -> dict:

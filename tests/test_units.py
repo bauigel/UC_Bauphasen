@@ -170,6 +170,11 @@ DATA;
 #22=IFCPROPERTYSET('psetTX',$,'CH_Ing_Uebergeordnet',$,(#20,#21));
 #23=IFCRELDEFINESBYPROPERTIES('rel2',$,$,$,(#11),#22);
 #11=IFCSLAB('slabGID1',$,'S1',$,$,$,$,$);
+#12=IFCWALL('wallErrGID',$,'W-Error',$,$,$,$,$);
+#30=IFCPROPERTYSINGLEVALUE('Bauphase',$,IFCLABEL('kein Wert'),$);
+#31=IFCPROPERTYSINGLEVALUE('Rueckbauphase',$,IFCLABEL('auch nicht'),$);
+#32=IFCPROPERTYSET('psetErr',$,'CH_Ing_Uebergeordnet',$,(#30,#31));
+#33=IFCRELDEFINESBYPROPERTIES('rel3',$,$,$,(#12),#32);
 ENDSEC;
 END-ISO-10303-21;
 """
@@ -190,7 +195,7 @@ class TestSyntheticIfc(unittest.TestCase):
         from bauablauf.ifcmodel import merge_typed_values
         merged = merge_typed_values([cls.scan])
         cls.date_active = ph.detect_date_mode(merged)
-        cls.elements, cls.status_map = extract_elements(
+        cls.elements, cls.status_map, cls.errors = extract_elements(
             cls.path, psets, bau, rueck,
             status_source={"type": "pset", "psetName": "CH_Ing_Uebergeordnet", "propertyName": "Status"})
 
@@ -226,10 +231,44 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertEqual(scan.typed_values["2026-07-06T00:00:00"]["type"], "IFCDATETIME")
         merged = {k: v for k, v in scan.typed_values.items()}
         self.assertTrue(ph.detect_date_mode(merged))
-        els, smap = extract_elements(p, ["CH_Ing_Uebergeordnet"], ["Bauphase"], ["Rueckbauphase"])
+        els, smap, errs = extract_elements(p, ["CH_Ing_Uebergeordnet"], ["Bauphase"], ["Rueckbauphase"])
         wall = next(e for e in els if e.global_id == "wallGID1")
         self.assertEqual(wall.bauphase, 1.0)   # 2026-07-06 -> Ordnungszahl 1 (2026-01-01 = Bestand)
         self.assertEqual(wall.rueckbauphase, 0.0)
+        self.assertIn("wallErrGID", {e.global_id for e in errs})
+
+    def test_error_log(self):
+        """Nicht konvertierbare Rohwerte landen im Error-Log mit Rohwerten + Objektname."""
+        errs = {e.global_id: e for e in self.errors}
+        self.assertIn("wallErrGID", errs)
+        e = errs["wallErrGID"]
+        self.assertEqual(e.file, "synth.ifc")
+        self.assertEqual(e.name, "W-Error")
+        self.assertEqual(e.bau_raw, "kein Wert")
+        self.assertEqual(e.rueck_raw, "auch nicht")
+        # slabGID1: 'Etappe 2,5' ist im aktiven Datum-Modus nicht konvertierbar -> Fehler
+        self.assertEqual(errs["slabGID1"].bau_raw, "Etappe 2,5")
+        self.assertEqual(errs["slabGID1"].rueck_raw, "0")   # 0 ist gueltig, nur Bauphase fehlschlaegt
+        # rein datumsbasiertes Objekt darf nicht im Error-Log stehen
+        self.assertNotIn("wallGID1", errs)
+
+    def test_cli_errors_export(self):
+        """--export errors schreibt <prefix>_Errors.csv mit Kopfzeile + BOM + CRLF."""
+        from bauablauf.cli import run
+        out = tempfile.mkdtemp(prefix="bauablauf_err_")
+        rc = run([self.path, "--out", out, "--export", "errors"])
+        self.assertEqual(rc, 0)
+        p = os.path.join(out, "UC_Bauablauf_Errors.csv")
+        self.assertTrue(os.path.isfile(p))
+        raw = open(p, "rb").read()
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
+        self.assertIn(b"\r\n", raw)
+        t = raw.decode("utf-8-sig")
+        lines = t.split("\r\n")
+        self.assertEqual(lines[0], "Dateiname;GUID;Objektname;Bauphase;Rueckbauphase")
+        self.assertIn("wallErrGID", t)
+        self.assertIn("kein Wert", t)
+        self.assertIn("auch nicht", t)
 
     def test_text_extraction(self):
         reset_phase_state()
@@ -295,6 +334,27 @@ class TestSettings(unittest.TestCase):
         self.assertIn('"Etappe 2,5";"3";"2.5";""', lines[1])
         m = st.parse_extraction_csv(p)
         self.assertEqual(m, {"x": 7.0})
+
+    def test_error_log_csv(self):
+        import tempfile, os
+        from bauablauf.export_errors import export_errors_csv
+        from bauablauf.ifcmodel import PhaseError
+        p = os.path.join(tempfile.mkdtemp(), "errors.csv")
+        export_errors_csv(p, [PhaseError(file="a.ifc", global_id="G1", name='W "x";1',
+                                         bau_raw="kein Wert", rueck_raw=""),
+                              PhaseError(file="b.ifc", global_id="G2", name="S", bau_raw="", rueck_raw="?")])
+        raw = open(p, "rb").read()
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))   # BOM
+        self.assertIn(b"\r\n", raw)                        # CRLF
+        lines = raw.decode("utf-8-sig").split("\r\n")
+        self.assertEqual(lines[0], "Dateiname;GUID;Objektname;Bauphase;Rueckbauphase")
+        self.assertEqual(lines[1], 'a.ifc;G1;"W ""x"";1";kein Wert;')
+        self.assertEqual(lines[2], "b.ifc;G2;S;;?")
+        # leere Liste -> nur Kopfzeile
+        p2 = os.path.join(tempfile.mkdtemp(), "empty.csv")
+        export_errors_csv(p2, [])
+        self.assertEqual(open(p2, encoding="utf-8-sig", newline="").read().split("\r\n")[0],
+                         "Dateiname;GUID;Objektname;Bauphase;Rueckbauphase")
 
 
 if __name__ == "__main__":
