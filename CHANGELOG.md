@@ -8,6 +8,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ### Added
 - **Error-Log `<prefix>_Errors.csv`**: Objekte, deren Bauphase-/Rueckbauphase-Rohwert nicht in eine gültige Phase konvertiert werden konnte (kein/ungültiger/negativer Wert nach `coerce_phase_val`, inkl. Nicht-Datums-Texte im IfcDateTime-Modus), mit Spalten `Dateiname;GUID;Objektname;Bauphase;Rueckbauphase` (Rohwerte; UTF-8-BOM, `;`, CRLF). Neuer Export-Typ `errors`, in `--export all` enthalten; Warn-Log mit Anzahl im Laufbericht.
 
+### Fixed
+- **PyInstaller-Onefile (`bauablauf.spec`)**: `numpy` und `lark` werden von ifcopenshell 0.9 hart in der Importkette des reinen Property-Lesens importiert (`util/placement.py`, `util/selector.py`, `ifcopenshell/sql.py`) und dürfen nicht ausgeschlossen/stubbed werden — sonst `ImportError` im gefreezten Binary. Spec entsprechend korrigiert (Stub-Runtime-Hook `pyinstaller/runtime_hook_numpy_stub.py` entfernt), shapely/yaml/xml bleiben ausgeschlossen. Verifiziert per komplettem Build + Lauf auf dem Referenzmodell: 28 MB Onefile, Exporte identisch zum ungefreezten Lauf.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

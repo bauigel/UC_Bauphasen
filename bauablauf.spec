@@ -13,10 +13,12 @@ Groessen-Optimierung (das Tool liest nur Properties, keine Geometrie):
   der Parser (libifcopenshell.parse, Wrapper, parse_schema_*) bleibt erhalten.
 - ifcopenshell-Datendateien, die nur ifcopenshell.util.schema bedienen
   (*.ifc-Beispiele, util/schema/*, express/*), werden nicht gepackt.
-- numpy/lark/shapely/yaml werden ausgeschlossen; numpy.typing kommt als
-  sys.modules-Stub ueber den Runtime-Hook (ifcopenshell nutzt numpy nur fuer
-  Typ-Annotationen in der Importkette).
-- unbenutzte Stdlib-Module (tkinter, unittest, xml, ...) werden ausgeschlossen.
+- numpy und lark MUESSEN gepackt werden: ifcopenshell 0.9 importiert beide hart
+  in der Importkette des reinen Lesens (util/placement.py, util/selector.py,
+  ifcopenshell.sql) — ein Stub wuerde beim Import von ifcopenshell scheitern.
+  shapely/yaml/xml bleiben ausgeschlossen (nur Geometrie-/mvd-/draw-Module,
+  die beim Property-Lesen nicht importiert werden).
+- unbenutzte Stdlib-Module (tkinter, unittest, ...) werden ausgeschlossen.
 - optimize=2 entfernt Docstrings/Asserts aus den gepackten .pyc.
 """
 import os
@@ -53,9 +55,12 @@ datas = [d for d in datas if not _drop_data(d[0], d[1])]
 
 # ── unbenutzte Module ausschliessen ──────────────────────────────────────
 EXCLUDES = [
-    # numpy/lark/shapely/yaml: nur Typ-Annotationen bzw. lazy in ifcopenshell
-    "numpy", "lark", "shapely", "yaml",
-    # Stdlib, die das Tool nicht braucht
+    # shapely/yaml: nur in Geometrie-Modulen (util/shape.py, draw.py), die beim
+    # reinen Property-Lesen nicht importiert werden. numpy/lark/typing_extensions
+    # dagegenLIEGEN in der Importkette (util/placement.py, util/selector.py, sql.py)
+    # und duerfen NICHT ausgeschlossen werden.
+    "shapely", "yaml",
+    # Stdlib, die das Tool nicht braucht (xml nur in ifcopenshell.mvd/draw)
     "tkinter", "pydoc", "doctest", "unittest", "test", "ensurepip", "venv",
     "distutils", "lib2to3", "curses", "xml", "email", "http", "urllib",
     "xmlrpc", "wsgiref", "pdb", "profile", "cProfile",
@@ -71,7 +76,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[os.path.join(SPECPATH, "pyinstaller", "runtime_hook_numpy_stub.py")],
+    runtime_hooks=[],
     excludes=EXCLUDES,
     noarchive=False,
     optimize=2,

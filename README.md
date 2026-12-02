@@ -136,12 +136,12 @@ ifcopenshell nur per `dlopen` bei Geometrie-Verarbeitung geladen):
 |---|---|
 | OpenCASCADE `libTK*`, OpenCOLLADA, CGAL-/SVG-/GLB-Geometrie-Plugins entfernen (Filter auf `a.binaries` **nach** der Analyse — der ifcopenshell-Hook fügt sie sonst wieder hinzu) | ca. 88 MB |
 | ifcopenshell-Datendateien entfernen (`*.ifc`-Beispiele, `util/schema/*`, `express/*`, `*.pyc`, `*.mvdxml`) | ca. 6 MB |
-| `numpy` ausschliessen + Stub-Runtime-Hook (`pyinstaller/runtime_hook_numpy_stub.py`) — ifcopenshell importiert numpy nur für Typ-Annotationen | ca. 7 MB |
-| `lark`, `shapely`, `yaml` + unbenutzte Stdlib (`tkinter`, `unittest`, `xml`, `email`, …) ausschliessen; `optimize=2` (Docstrings/Asserts entfernen); `strip=True` | ca. 5 MB |
+| `numpy` und `lark` **müssen gepackt werden** — ifcopenshell 0.9 importiert beide hart in der Importkette des reinen Property-Lesens (`util/placement.py`, `util/selector.py`, `ifcopenshell/sql.py`); ein Stub/exclude führt zu `ImportError` im gefreezten Binary | — |
+| `shapely`, `yaml`, `xml` + unbenutzte Stdlib (`tkinter`, `unittest`, `email`, …) ausschliessen (nur Geometrie-/mvd-/draw-Module bzw. unbenutzt); `optimize=2` (Docstrings/Asserts entfernen); `strip=True` | ca. 5 MB |
 
-Ergebnis (gemessen, macOS-Build): **63,7 MB → 25,4 MB** Onefile. Übrig bleiben
-unvermeidlich der ifcopenshell-Parser-Kern (Wrapper ~13 MB + `libifcopenshell.parse`
-~10,6 MB + Schema-Parser ~9 MB) und die Python-Laufzeit (~14 MB).
+Ergebnis (gemessen, macOS arm64, ifcopenshell 0.9, PyInstaller 6.22): **ca. 28 MB** Onefile.
+Übrig bleiben unvermeidlich der ifcopenshell-Parser-Kern (Wrapper + `libifcopenshell.parse`
++ Schema-Parser), numpy/lark und die Python-Laufzeit.
 Verifiziert: Die gefrorene Onefile erzeugt auf dem Referenzmodell exakt dieselben
 Exporte wie das Referenz-Tool (Timeliner byte-identisch, bcsv/bcr/Searchsets
 regel-identisch, BCF-Topics identisch), inkl. IfcDateTime-Modus (IFC2X3/IFC4).
