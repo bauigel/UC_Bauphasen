@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bauablauf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Konsolen-Tool zum Use Case «Modellbasierte Planung Bauablauf» (UCM 3509): IFC-Merkmale sequentiell auslesen und BIMcollab/Navisworks/BCF-Exporte erzeugen"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,7 +16,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering",
 ]
-dependencies = ["ifcopenshell>=0.8"]
+dependencies = ["ifcopenshell>=0.9"]
 
 [project.scripts]
 bauablauf = "bauablauf.cli:main"

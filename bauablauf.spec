@@ -57,7 +57,7 @@ datas = [d for d in datas if not _drop_data(d[0], d[1])]
 EXCLUDES = [
     # shapely/yaml: nur in Geometrie-Modulen (util/shape.py, draw.py), die beim
     # reinen Property-Lesen nicht importiert werden. numpy/lark/typing_extensions
-    # dagegenLIEGEN in der Importkette (util/placement.py, util/selector.py, sql.py)
+    # dagegen liegen in der Importkette (util/placement.py, util/selector.py, sql.py)
     # und duerfen NICHT ausgeschlossen werden.
     "shapely", "yaml",
     # Stdlib, die das Tool nicht braucht (xml nur in ifcopenshell.mvd/draw)

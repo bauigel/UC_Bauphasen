@@ -6,4 +6,4 @@ sequentiell (speicherschonend), extrahiert die Merkmale Bauphase/Rueckbauphase
 sowie Navisworks Searchsets (.xml) und TimeLiner (.csv).
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

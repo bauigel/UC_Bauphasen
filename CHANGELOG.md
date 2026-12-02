@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen an diesem Projekt.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/). Die aktuelle Projektversion steht in `pyproject.toml`.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-02
 
 ### Added
 - **Error-Log `<prefix>_Errors.csv`**: Objekte, deren Bauphase-/Rueckbauphase-Rohwert nicht in eine gültige Phase konvertiert werden konnte (kein/ungültiger/negativer Wert nach `coerce_phase_val`, inkl. Nicht-Datums-Texte im IfcDateTime-Modus), mit Spalten `Dateiname;GUID;Objektname;Bauphase;Rueckbauphase` (Rohwerte; UTF-8-BOM, `;`, CRLF). Neuer Export-Typ `errors`, in `--export all` enthalten; Warn-Log mit Anzahl im Laufbericht.
