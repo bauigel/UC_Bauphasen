@@ -394,7 +394,7 @@ class TestWebformData(unittest.TestCase):
                   "2026-01-01T00:00:00": {"count": 5, "type": "IFCDATETIME"}}
         self.assertTrue(ph.detect_date_mode(merged))
         groups = ph.get_export_phase_groups(ph.build_phase_config([1.0]))
-        colors = {k: cat.THEME[k]["hex"] for k in
+        colors = {k: cat.THEME[k] for k in
                   ("bestand", "already_built", "current_build", "current_demolish", "unclassified")}
         data = build_webform_data(groups, [("CH_Ing_Uebergeordnet", "Bauphase")],
                                   [("CH_Ing_Uebergeordnet", "Rueckbauphase")],
@@ -411,9 +411,11 @@ class TestWebformData(unittest.TestCase):
                             for r in g_phase["bauRaws"]))
         g_best = next(g for g in data["groups"] if g["isBest"])
         self.assertTrue(any(r["raw"] == "2026-01-01T00:00:00" for r in g_best["bauRaws"]))
-        # THEME-Farben als #RRGGBB (auch rgba -> hex)
-        self.assertEqual(data["colors"]["current_build"], "#FF0000")
-        self.assertTrue(data["colors"]["current_demolish"].startswith("#"))
+        # THEME-Farben als {r,g,b,a,hex}; Alpha aus ifcT: deckend a=255, Abbruch (0.5) a=128
+        self.assertEqual(data["colors"]["current_build"],
+                         {"r": 255, "g": 0, "b": 0, "a": 255, "hex": "#FF0000"})
+        self.assertEqual(data["colors"]["current_demolish"]["a"], 128)
+        self.assertTrue(data["colors"]["current_demolish"]["hex"].startswith("#"))
         # keine GUIDs/Elementdaten im Export
         import json as jsonmod
         s = jsonmod.dumps(data)
@@ -425,7 +427,7 @@ class TestWebformData(unittest.TestCase):
         from bauablauf.export_webform import build_webform_data, export_webform
         groups = [{"label": "Phase 3", "phases": [3.0], "isBest": False, "isEnd": False}]
         combos = [{"pset": "P", "prop": "Bauphase", "raws": {"LF 3": "IFCLABEL", "3": "IFCINTEGER"}, "is_rueck": False}]
-        colors = {"current_build": "#FF0000"}
+        colors = {"current_build": cat.THEME["current_build"]}
         data = build_webform_data(groups, [("P", "Bauphase")], [], combos, colors)
         # numerischer Modus: "LF 3" -> 3.0, "3" -> 3.0 -> beide in Phase 3
         g = data["groups"][0]

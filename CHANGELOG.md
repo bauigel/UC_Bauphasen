@@ -8,6 +8,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ### Added
 - **WebForm-Export `webform`** (in `--export all`): erzeugt `bauphasen.module/` für den Thinkproject VDC Manager 4.2 — `data.js` mit Regeln only (Property-Namen `Pset:Property`, Rohwerte pro Phasen-Gruppe, THEME-Farben), keine GUIDs; das WebForm filtert zur Laufzeit per `filterByProperty`, legt pro Phase ein persistentes SmartSet an (`addPropertyTypeBookmark`), zeigt Bauteile isoliert/selektiert/gezoomt an und färbt sie per `addColorScheme`/`addColorItem`/`setActiveColorScheme`. API-Aufrufe per Live-Probe am VDC 4.2 verifiziert. Bei IFC-Änderungen (neue GUIDs) bleibt das WebForm gültig.
 
+### Fixed
+- **WebForm-Farben:** `addColorItem` erwartet die Farbe als Objekt `{r,g,b,a}` (0–255) — ein `#hex`-String wurde als `{a:0,r:0,g:0,b:0}` übernommen (schwarz/transparent). Alpha kommt jetzt aus der THEME-Konfiguration (`ifcT`): `a = (1-ifcT)*255` (deckend 255, Abbruch 128).
+- **WebForm-Duplikate:** ColorScheme und ColorItems werden per Name über `getColorSchemeList`/`getColorSchemeData` bzw. `getColorItemsFromColorScheme`/`getColorItemData` wiederverwendet statt neu angelegt; Element-Zuordnungen werden vor dem Neuaufbau per `removeAllElementsFromColorScheme` geleert.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added

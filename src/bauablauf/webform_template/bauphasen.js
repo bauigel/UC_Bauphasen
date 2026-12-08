@@ -62,6 +62,28 @@ function bucketsFor(g, ids, bauIds, rueckIds) {
   };
 }
 
+// ColorScheme per Name wiederverwenden (sonst Duplikate bei jedem Klick)
+async function ensureScheme(api, name) {
+  const list = await api.getColorSchemeList();          // GUID-Liste
+  for (const id of (list || [])) {
+    const d = await api.getColorSchemeData(id);
+    if (d && d.name === name) return id;
+  }
+  const sch = await api.addColorScheme({ name });
+  return sch && sch.id ? sch.id : sch;
+}
+
+// ColorItem pro Bucket-Name innerhalb des Schemes wiederverwenden
+async function ensureColorItem(api, sid, bucket, colorObj) {
+  const items = await api.getColorItemsFromColorScheme(sid);   // Item-GUIDs
+  for (const iid of (items || [])) {
+    const d = await api.getColorItemData(iid);
+    if (d && d.name === bucket) return iid;
+  }
+  const it = await api.addColorItem(sid, { color: colorObj, name: bucket });
+  return it && it.id ? it.id : it;
+}
+
 async function showGroup(g) {
   const api = A();
   if (!api) { setInfo("kein API-Objekt (vdcApp) gefunden"); return; }
@@ -87,15 +109,14 @@ async function showGroup(g) {
   await api.setElementsSelected(true, ids);
   if (ids.length) await api.zoomToObjects(ids.join(";"));
 
-  // einfärben: ColorScheme mit THEME-Farben pro Bucket
+  // einfärben: Scheme + Items wiederverwenden, Element-Zuordnung neu aufbauen
   const buckets = bucketsFor(g, ids, bauIds, rueckIds);
-  const sch = await api.addColorScheme({ name: "Bauphasen " + g.label });
-  const sid = sch && sch.id ? sch.id : sch;
+  const sid = await ensureScheme(api, "Bauphasen " + g.label);
+  await api.removeAllElementsFromColorScheme(sid);      // alte Zuordnungen weg
   for (const [bucket, bucketIds] of Object.entries(buckets)) {
     if (!bucketIds.length) continue;
-    const color = (DATA.colors && DATA.colors[bucket]) || "#888888";
-    const item = await api.addColorItem(sid, { color, name: bucket });
-    const iid = item && item.id ? item.id : item;
+    const colorObj = (DATA.colors && DATA.colors[bucket]) || { r: 136, g: 136, b: 136, a: 255 };
+    const iid = await ensureColorItem(api, sid, bucket, colorObj);
     await api.addElementsToColorItem(iid, bucketIds);   // JS-Array!
   }
   await api.setActiveColorScheme(sid);
@@ -125,7 +146,8 @@ function render() {
   const leg = document.getElementById("legend");
   const labels = { bestand: "Bestand", already_built: "Bereits gebaut", current_build: "In Erstellung",
                    current_demolish: "Abbruch", unclassified: "Ohne Phaseninfo" };
-  for (const [k, hex] of Object.entries(DATA.colors || {})) {
+  for (const [k, c] of Object.entries(DATA.colors || {})) {
+    const hex = (c && c.hex) || "#888888";
     const s = document.createElement("span");
     s.innerHTML = '<i style="background:' + hex + '"></i>' + (labels[k] || k);
     leg.appendChild(s);

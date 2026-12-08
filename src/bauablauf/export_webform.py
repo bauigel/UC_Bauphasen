@@ -33,11 +33,17 @@ def _xs_type(ifc_type: str) -> str:
     return _XS_TYPE.get((ifc_type or "").upper(), "xs:string")
 
 
-def _hex_color(hexstr: str) -> str:
-    """THEME-hex (evtl. rgba(...)) -> #RRGGBB fuer das VDC-ColorItem."""
-    rgb = hex_to_rgb(hexstr or "#888888")
+def _color_obj(entry: dict) -> dict:
+    """THEME-Eintrag -> VDC-ColorItem-Farbe {r,g,b,a} 0..255.
+
+    Alpha aus der Konfiguration (ifcT = Transparenz 0..1): a = (1-ifcT)*255,
+    also a=255 deckend, Abbruch (ifcT 0.5) a=128. Hex-Farbwert fuer die Legende.
+    """
+    rgb = entry.get("rgb") or hex_to_rgb(entry.get("hex", "#888888"))
     r, g, b = rgb_to_int_arr(rgb)
-    return f"#{r:02X}{g:02X}{b:02X}"
+    t = entry.get("ifcT") or 0.0
+    a = int(round((1.0 - min(1.0, max(0.0, float(t)))) * 255))
+    return {"r": r, "g": g, "b": b, "a": a, "hex": f"#{r:02X}{g:02X}{b:02X}"}
 
 
 def _raw_phase(raw: str):
@@ -112,7 +118,7 @@ def build_webform_data(groups: list, bau_props: list, rueck_props: list,
         "dateMode": bool(_ph.PHASE_DATE.get("active")),
         "properties": properties,
         "groups": js_groups,
-        "colors": {k: _hex_color(v) for k, v in theme_colors.items()},
+        "colors": {k: _color_obj(v) for k, v in theme_colors.items()},
     }
 
 

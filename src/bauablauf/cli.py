@@ -410,7 +410,7 @@ def run(argv=None) -> int:
         if all_errors:
             log(f"{len(all_errors)} Objekt(e) mit nicht konvertierbaren Phasen-Werten — siehe {pfx}_Errors.csv", "warn")
     if "webform" in exports:
-        theme_colors = {k: cat.THEME[k]["hex"] for k in
+        theme_colors = {k: cat.THEME[k] for k in
                         ("bestand", "already_built", "current_build", "current_demolish", "unclassified")}
         wf_data = build_webform_data(groups, bau_props, rueck_props, combos, theme_colors)
         export_webform(args.out, pfx, wf_data)
