@@ -87,9 +87,23 @@ def build_webform_data(groups: list, bau_props: list, rueck_props: list,
         "rueck": [{"name": n, "datatype": dt_by_prop.get(n, "xs:string")} for n in rueck_names],
     }
 
+    # alle Rohwerte global (fuer "unclassified" = ohne Phaseninfo)
+    all_bau_raws, all_rueck_raws = [], []
+    for c in combos:
+        name = f"{c['pset']}:{c['prop']}"
+        dt = dt_by_prop.get(name, "xs:string")
+        for raw in c["raws"]:
+            entry = {"prop": name, "dt": dt, "raw": raw}
+            if c.get("is_rueck"):
+                all_rueck_raws.append(entry)
+            elif name in bau_names:
+                all_bau_raws.append(entry)
+
     js_groups = []
     for g in groups:
-        bau_raws, rueck_raws = [], []
+        bau_raws, rueck_raws, bau_before, bestand = [], [], [], []
+        phases_num = [p for p in g.get("phases", []) if isinstance(p, (int, float))]
+        p_min = min(phases_num) if phases_num else None
         for c in combos:
             name = f"{c['pset']}:{c['prop']}"
             dt = dt_by_prop.get(name, "xs:string")
@@ -97,18 +111,28 @@ def build_webform_data(groups: list, bau_props: list, rueck_props: list,
                 ph = _raw_phase(raw)
                 if ph is None:
                     continue
-                if _group_has_phase(g, ph) or (g.get("isBest") and abs(ph) < EPSILON):
-                    entry = {"prop": name, "dt": dt, "raw": raw}
-                    if c.get("is_rueck"):
-                        rueck_raws.append(entry)
-                    elif name in bau_names:
-                        bau_raws.append(entry)
+                entry = {"prop": name, "dt": dt, "raw": raw}
+                is_rueck = bool(c.get("is_rueck")) and name in rueck_names
+                if g.get("isEnd"):
+                    continue                                   # Endzustand: keine Rohwerte noetig
+                if g.get("isBest"):
+                    if abs(ph) < EPSILON:
+                        (rueck_raws if is_rueck else bau_raws).append(entry)
+                elif abs(ph) < EPSILON:
+                    bestand.append(entry)                      # Phase 0 -> Bestand
+                elif _group_has_phase(g, ph):
+                    (rueck_raws if is_rueck else bau_raws).append(entry)
+                elif not is_rueck and p_min is not None and 0 < ph < p_min:
+                    bau_before.append(entry)                   # bereits gebaut (bp < Phase)
+                # rueck < Phase -> hidden (wie HTML-Tool), bestand nur ueber phase==0
         js_groups.append({
             "label": g.get("label", ""),
             "isBest": bool(g.get("isBest")),
             "isEnd": bool(g.get("isEnd")),
             "bauRaws": bau_raws,
             "rueckRaws": rueck_raws,
+            "bauBeforeRaws": bau_before,
+            "bestandRaws": bestand,
         })
 
     return {
@@ -117,6 +141,8 @@ def build_webform_data(groups: list, bau_props: list, rueck_props: list,
         "prefix": "",
         "dateMode": bool(_ph.PHASE_DATE.get("active")),
         "properties": properties,
+        "allBauRaws": all_bau_raws,
+        "allRueckRaws": all_rueck_raws,
         "groups": js_groups,
         "colors": {k: _color_obj(v) for k, v in theme_colors.items()},
     }

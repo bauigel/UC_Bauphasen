@@ -51,17 +51,6 @@ async function ensureSmartSet(g) {
   } catch (e) { console.log("SmartSet: " + e); }
 }
 
-function bucketsFor(g, ids, bauIds, rueckIds) {
-  if (g.isBest) return { bestand: ids };
-  if (g.isEnd) return { already_built: ids };
-  const b = new Set(bauIds), r = new Set(rueckIds);
-  return {
-    current_build: ids.filter(id => b.has(id)),
-    current_demolish: ids.filter(id => r.has(id) && !b.has(id)),
-    already_built: ids.filter(id => !b.has(id) && !r.has(id))
-  };
-}
-
 // ColorScheme per Name wiederverwenden (sonst Duplikate bei jedem Klick)
 async function ensureScheme(api, name) {
   const list = await api.getColorSchemeList();          // GUID-Liste
@@ -93,24 +82,45 @@ async function showGroup(g) {
     b.classList.toggle("active", b.textContent === g.label));
 
   const all = await api.getAllElements("geometry");
-  let ids, bauIds = [], rueckIds = [];
-  if (g.isEnd) {
-    ids = all.slice();
+  const allRaws = (DATA.allBauRaws || []).concat(DATA.allRueckRaws || []);
+
+  let buckets;
+  if (g.isBest) {
+    // Bestand: alles grau
+    buckets = { bestand: all.slice() };
+  } else if (g.isEnd) {
+    // Endzustand: alles mit Phaseninfo = bereits gebaut, Rest = ohne Phaseninfo
+    const withPhase = await idsForRaws(all, allRaws);
+    const s = new Set(withPhase);
+    buckets = { already_built: withPhase, unclassified: all.filter(id => !s.has(id)) };
   } else {
-    bauIds = await idsForRaws(all, g.bauRaws);
-    rueckIds = await idsForRaws(all, g.rueckRaws);
-    ids = [...new Set(bauIds.concat(rueckIds))];
+    const curBau = await idsForRaws(all, g.bauRaws);          // bp = Phase -> in Erstellung
+    const curRueck = await idsForRaws(all, g.rueckRaws);      // rp = Phase -> Abbruch
+    const before = await idsForRaws(all, g.bauBeforeRaws || []); // 0 < bp < Phase -> bereits gebaut
+    const best = await idsForRaws(all, g.bestandRaws || []);  // bp = 0 -> Bestand
+    const withPhase = await idsForRaws(all, allRaws);
+    const sBau = new Set(curBau), sR = new Set(curRueck), sBef = new Set(before),
+          sBest = new Set(best), sAll = new Set(withPhase);
+    buckets = {
+      current_build: curBau,
+      current_demolish: curRueck.filter(id => !sBau.has(id)),
+      already_built: before.filter(id => !sBau.has(id) && !sR.has(id)),
+      bestand: best.filter(id => !sBau.has(id) && !sR.has(id) && !sBef.has(id)),
+      unclassified: all.filter(id => !sAll.has(id))
+    };
   }
+  const activeIds = (buckets.current_build || []).concat(buckets.current_demolish || []);
+  const total = Object.values(buckets).reduce((n, a) => n + a.length, 0);
 
   await ensureSmartSet(g);
 
-  await api.setAllElementsVisible(false, "geometry");
-  await api.setElementsVisible(true, ids);
-  await api.setElementsSelected(true, ids);
-  if (ids.length) await api.zoomToObjects(ids.join(";"));
+  // ALLE Objekte sichtbar (Bestand/bereits gebaut inklusive), nur aktive selektieren
+  await api.setAllElementsVisible(true, "geometry");
+  await api.setElementsSelected(true, activeIds);
+  if (activeIds.length) await api.zoomToObjects(activeIds.join(";"));
+  else await api.zoomToVisible();
 
   // einfärben: Scheme + Items wiederverwenden, Element-Zuordnung neu aufbauen
-  const buckets = bucketsFor(g, ids, bauIds, rueckIds);
   const sid = await ensureScheme(api, "Bauphasen " + g.label);
   await api.removeAllElementsFromColorScheme(sid);      // alte Zuordnungen weg
   for (const [bucket, bucketIds] of Object.entries(buckets)) {
@@ -121,7 +131,7 @@ async function showGroup(g) {
   }
   await api.setActiveColorScheme(sid);
 
-  setInfo(g.label + ": " + ids.length + " Objekte");
+  setInfo(g.label + ": " + total + " Objekte");
 }
 
 async function showAll() {
