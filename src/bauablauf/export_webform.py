@@ -1,0 +1,132 @@
+"""WebForm-Export fuer den Thinkproject VDC Manager 4.2 (ab 0.3.0).
+
+Erzeugt ein komplettes, self-contained WebForm-Modul ``bauphasen.module/``:
+- ``data.js`` mit den Regeln (Property-Namen im VDC-Format ``Pset:Property``,
+  pro Phasen-Gruppe die Rohwerte, THEME-Farben) — **keine GUIDs**, das WebForm
+  filtert zur Laufzeit per ``filterByProperty``/SmartSets, damit es bei
+  IFC-Aenderungen (neue GUIDs, gleiche Property-Werte) gueltig bleibt.
+- statische Templates aus ``webform_template/`` (config.json, index.html, bauphasen.js).
+
+API-Aufrufe im JS basieren auf Live-Probes am VDC 4.2 (siehe Plan 0.3.0).
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+
+from .util import log, js_str, hex_to_rgb, rgb_to_int_arr
+from . import phases as _ph
+from .phases import coerce_phase_val, EPSILON
+
+_TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webform_template")
+
+# IFC-Typ -> VDC/xs-Datentyp (Rohwert bleibt String, z. B. "04" oder "LF 10")
+_XS_TYPE = {
+    "IFCINTEGER": "xs:int",
+    "IFCREAL": "xs:double", "IFCDOUBLE": "xs:double", "IFCNUMBER": "xs:double",
+    "IFCBOOLEAN": "xs:boolean", "IFCLOGICAL": "xs:boolean",
+}
+
+
+def _xs_type(ifc_type: str) -> str:
+    return _XS_TYPE.get((ifc_type or "").upper(), "xs:string")
+
+
+def _hex_color(hexstr: str) -> str:
+    """THEME-hex (evtl. rgba(...)) -> #RRGGBB fuer das VDC-ColorItem."""
+    rgb = hex_to_rgb(hexstr or "#888888")
+    r, g, b = rgb_to_int_arr(rgb)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _raw_phase(raw: str):
+    """Phase (Zahl) eines Rohwerts im aktuellen Modus (numerisch/Datum), sonst None."""
+    v = coerce_phase_val(raw)
+    if v is None:
+        return None
+    try:
+        import math
+        if not math.isfinite(v):
+            return None
+    except (TypeError, ValueError):
+        return None
+    return float(v)
+
+
+def _group_has_phase(group: dict, phase: float) -> bool:
+    for p in group.get("phases", []):
+        if isinstance(p, (int, float)) and abs(p - phase) < EPSILON:
+            return True
+    return False
+
+
+def build_webform_data(groups: list, bau_props: list, rueck_props: list,
+                       combos: list, theme_colors: dict) -> dict:
+    """Baut das data.js-Objekt (Regeln only, keine GUIDs).
+
+    combos: [{pset, prop, raws: {raw: ifcType}, is_rueck}] (aggregiert ueber alle Dateien).
+    """
+    bau_names = [f"{pset}:{prop}" for pset, prop in bau_props]
+    rueck_names = [f"{pset}:{prop}" for pset, prop in rueck_props]
+    dt_by_prop = {}
+    for c in combos:
+        name = f"{c['pset']}:{c['prop']}"
+        # Datentyp: erster bekannter IFC-Typ des Props
+        for raw, t in c["raws"].items():
+            if t and name not in dt_by_prop:
+                dt_by_prop[name] = _xs_type(t)
+    properties = {
+        "bau": [{"name": n, "datatype": dt_by_prop.get(n, "xs:string")} for n in bau_names],
+        "rueck": [{"name": n, "datatype": dt_by_prop.get(n, "xs:string")} for n in rueck_names],
+    }
+
+    js_groups = []
+    for g in groups:
+        bau_raws, rueck_raws = [], []
+        for c in combos:
+            name = f"{c['pset']}:{c['prop']}"
+            dt = dt_by_prop.get(name, "xs:string")
+            for raw in c["raws"]:
+                ph = _raw_phase(raw)
+                if ph is None:
+                    continue
+                if _group_has_phase(g, ph) or (g.get("isBest") and abs(ph) < EPSILON):
+                    entry = {"prop": name, "dt": dt, "raw": raw}
+                    if c.get("is_rueck"):
+                        rueck_raws.append(entry)
+                    elif name in bau_names:
+                        bau_raws.append(entry)
+        js_groups.append({
+            "label": g.get("label", ""),
+            "isBest": bool(g.get("isBest")),
+            "isEnd": bool(g.get("isEnd")),
+            "bauRaws": bau_raws,
+            "rueckRaws": rueck_raws,
+        })
+
+    return {
+        "schema": "UC-Bauablauf-WebForm",
+        "version": 2,
+        "prefix": "",
+        "dateMode": bool(_ph.PHASE_DATE.get("active")),
+        "properties": properties,
+        "groups": js_groups,
+        "colors": {k: _hex_color(v) for k, v in theme_colors.items()},
+    }
+
+
+def export_webform(out_dir: str, pfx: str, data: dict) -> str:
+    """Schreibt <out_dir>/bauphasen.module/ (data.js + Templates). Liefert Modul-Pfad."""
+    module_dir = os.path.join(out_dir, "bauphasen.module")
+    os.makedirs(module_dir, exist_ok=True)
+    data = dict(data)
+    data["prefix"] = pfx
+    with open(os.path.join(module_dir, "data.js"), "w", encoding="utf-8") as fh:
+        fh.write("window.BAUPHASEN_DATA = ")
+        fh.write(json.dumps(data, ensure_ascii=False, indent=1))
+        fh.write(";\n")
+    for fn in os.listdir(_TEMPLATE_DIR):
+        shutil.copyfile(os.path.join(_TEMPLATE_DIR, fn), os.path.join(module_dir, fn))
+    log(f"WebForm-Modul geschrieben: {module_dir} ({len(data['groups'])} Phasen-Gruppen)", "ok")
+    return module_dir

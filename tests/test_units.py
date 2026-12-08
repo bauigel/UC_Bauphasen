@@ -270,6 +270,22 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn("kein Wert", t)
         self.assertIn("auch nicht", t)
 
+    def test_cli_webform_export(self):
+        """--export webform schreibt bauphasen.module/ mit data.js (Regeln, keine GUIDs)."""
+        from bauablauf.cli import run
+        out = tempfile.mkdtemp(prefix="bauablauf_wf_")
+        rc = run([self.path, "--out", out, "--export", "webform"])
+        self.assertEqual(rc, 0)
+        mod = os.path.join(out, "bauphasen.module")
+        for f in ("config.json", "index.html", "bauphasen.js", "data.js"):
+            self.assertTrue(os.path.isfile(os.path.join(mod, f)), f)
+        txt = open(os.path.join(mod, "data.js"), encoding="utf-8").read()
+        self.assertTrue(txt.startswith("window.BAUPHASEN_DATA = "))
+        self.assertIn("CH_Ing_Uebergeordnet:Bauphase", txt)   # Pset:Property
+        self.assertIn("2026-07-06T00:00:00", txt)              # Rohwert der Phase
+        self.assertNotIn("wallGID1", txt)                      # keine GUIDs im Export
+        self.assertNotIn("wallErrGID", txt)
+
     def test_text_extraction(self):
         reset_phase_state()
         # ohne Datum-Modus: 'Etappe 2,5' -> 2.5
@@ -355,6 +371,76 @@ class TestSettings(unittest.TestCase):
         export_errors_csv(p2, [])
         self.assertEqual(open(p2, encoding="utf-8-sig", newline="").read().split("\r\n")[0],
                          "Dateiname;GUID;Objektname;Bauphase;Rueckbauphase")
+
+
+class TestWebformData(unittest.TestCase):
+    """build_webform_data: Gruppen/Rohwerte/Properties/Farben, keine GUIDs."""
+
+    def setUp(self):
+        reset_phase_state()
+
+    def _combos(self):
+        return [
+            {"pset": "CH_Ing_Uebergeordnet", "prop": "Bauphase",
+             "raws": {"2026-07-06T00:00:00": "IFCDATETIME", "2026-01-01T00:00:00": "IFCDATETIME"},
+             "is_rueck": False},
+            {"pset": "CH_Ing_Uebergeordnet", "prop": "Rueckbauphase",
+             "raws": {"2026-01-01T00:00:00": "IFCDATETIME"}, "is_rueck": True},
+        ]
+
+    def test_datum_modus_gruppen(self):
+        from bauablauf.export_webform import build_webform_data, export_webform
+        merged = {"2026-07-06T00:00:00": {"count": 5, "type": "IFCDATETIME"},
+                  "2026-01-01T00:00:00": {"count": 5, "type": "IFCDATETIME"}}
+        self.assertTrue(ph.detect_date_mode(merged))
+        groups = ph.get_export_phase_groups(ph.build_phase_config([1.0]))
+        colors = {k: cat.THEME[k]["hex"] for k in
+                  ("bestand", "already_built", "current_build", "current_demolish", "unclassified")}
+        data = build_webform_data(groups, [("CH_Ing_Uebergeordnet", "Bauphase")],
+                                  [("CH_Ing_Uebergeordnet", "Rueckbauphase")],
+                                  self._combos(), colors)
+        # Property-Name im VDC-Format Pset:Property
+        self.assertEqual(data["properties"]["bau"][0]["name"], "CH_Ing_Uebergeordnet:Bauphase")
+        self.assertEqual(data["properties"]["bau"][0]["datatype"], "xs:string")  # IfcDateTime -> xs:string
+        self.assertTrue(data["dateMode"])
+        labels = [g["label"] for g in data["groups"]]
+        self.assertIn("Bestand", labels)
+        self.assertIn("Endzustand", labels)
+        g_phase = next(g for g in data["groups"] if g["label"] == "2026-07-06")
+        self.assertTrue(any(r["raw"] == "2026-07-06T00:00:00" and r["prop"] == "CH_Ing_Uebergeordnet:Bauphase"
+                            for r in g_phase["bauRaws"]))
+        g_best = next(g for g in data["groups"] if g["isBest"])
+        self.assertTrue(any(r["raw"] == "2026-01-01T00:00:00" for r in g_best["bauRaws"]))
+        # THEME-Farben als #RRGGBB (auch rgba -> hex)
+        self.assertEqual(data["colors"]["current_build"], "#FF0000")
+        self.assertTrue(data["colors"]["current_demolish"].startswith("#"))
+        # keine GUIDs/Elementdaten im Export
+        import json as jsonmod
+        s = jsonmod.dumps(data)
+        self.assertNotIn("wallGID1", s)
+        self.assertNotIn("elements", data)
+
+    def test_export_schreibt_modul(self):
+        import json as jsonmod
+        from bauablauf.export_webform import build_webform_data, export_webform
+        groups = [{"label": "Phase 3", "phases": [3.0], "isBest": False, "isEnd": False}]
+        combos = [{"pset": "P", "prop": "Bauphase", "raws": {"LF 3": "IFCLABEL", "3": "IFCINTEGER"}, "is_rueck": False}]
+        colors = {"current_build": "#FF0000"}
+        data = build_webform_data(groups, [("P", "Bauphase")], [], combos, colors)
+        # numerischer Modus: "LF 3" -> 3.0, "3" -> 3.0 -> beide in Phase 3
+        g = data["groups"][0]
+        raws = sorted(r["raw"] for r in g["bauRaws"])
+        self.assertEqual(raws, ["3", "LF 3"])
+        self.assertEqual(data["properties"]["bau"][0]["datatype"], "xs:string")  # erster Typ IFCLABEL
+        tmp = tempfile.mkdtemp(prefix="bauablauf_wfmod_")
+        mod = export_webform(tmp, "UC_Bauablauf", data)
+        self.assertTrue(mod.endswith("bauphasen.module"))
+        for f in ("config.json", "index.html", "bauphasen.js", "data.js"):
+            self.assertTrue(os.path.isfile(os.path.join(mod, f)), f)
+        txt = open(os.path.join(mod, "data.js"), encoding="utf-8").read()
+        parsed = jsonmod.loads(txt[len("window.BAUPHASEN_DATA = "):].rstrip().rstrip(";"))
+        self.assertEqual(parsed["prefix"], "UC_Bauablauf")
+        self.assertEqual(parsed["groups"][0]["label"], "Phase 3")
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ from .export_bimcollab import export_bcsv, export_bcr
 from .export_navisworks import export_searchsets, export_timeliner
 from .export_bcf import export_bcf
 from .export_errors import export_errors_csv
+from .export_webform import build_webform_data, export_webform
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -49,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--save-settings", metavar="DATEI",
                    help="Projekteinstellungen speichern (JSON oder CSV, an der Endung)")
     p.add_argument("--export", default="all",
-                   help="Kommagetrennte Liste: all,bcsv,bcr,bcf,xml,timeliner,errors (Default: all)")
+                   help="Kommagetrennte Liste: all,bcsv,bcr,bcf,xml,timeliner,errors,webform (Default: all)")
     p.add_argument("--prefix", help="Export-Praefix (Default: UC_Bauablauf bzw. aus Settings)")
     p.add_argument("--email", help="Autor fuer BCF/BCSV (Default: Projekt-E-Mail oder 'WebApp')")
 
@@ -363,8 +364,22 @@ def run(argv=None) -> int:
     valid_demo = valid_demo_all if ph.PHASE_DATE.get("active") else None
     allowed = {0} | {p for g in groups for p in g["phases"] if isinstance(p, (int, float))}
 
+    # Searchset-Rohwerte ueber alle Dateien aggregieren (xml/timeliner/webform)
+    agg = {}
+    for fd in file_datas:
+        for key, raws in fd.searchset_raws.items():
+            agg.setdefault(key, {}).update(raws)
+    combos = []
+    for pset in psets:
+        for prop in props_bau:
+            if (pset, prop) in agg:
+                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": False})
+        for prop in props_rueck:
+            if (pset, prop) in agg:
+                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": True})
+
     # 12) Exporte
-    exports = {"bcsv", "bcr", "bcf", "xml", "timeliner", "errors"} if args.export == "all" else set(_split_csv(args.export))
+    exports = {"bcsv", "bcr", "bcf", "xml", "timeliner", "errors", "webform"} if args.export == "all" else set(_split_csv(args.export))
     if "bcsv" in exports:
         export_bcsv(os.path.join(args.out, f"{pfx}_Smartviews.bcsv"), groups, bau_props, rueck_props,
                     user=email, valid_demo=valid_demo, status_src=status_config["source"])
@@ -384,19 +399,6 @@ def run(argv=None) -> int:
         export_bcf(os.path.join(args.out, f"{pfx}.bcf"), groups, elements, annotations,
                    author=email, viewpoint=vp, top_view=top_view, bbox=bbox, skip_uncl=skip_uncl)
     if "xml" in exports or "timeliner" in exports:
-        # Searchset-Rohwerte ueber alle Dateien aggregieren
-        agg = {}
-        for fd in file_datas:
-            for key, raws in fd.searchset_raws.items():
-                agg.setdefault(key, {}).update(raws)
-        combos = []
-        for pset in psets:
-            for prop in props_bau:
-                if (pset, prop) in agg:
-                    combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": False})
-            for prop in props_rueck:
-                if (pset, prop) in agg:
-                    combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": True})
         if "xml" in exports:
             export_searchsets(os.path.join(args.out, f"{pfx}_Searchsets.xml"), combos, pfx, allowed, valid_demo_all)
         if "timeliner" in exports:
@@ -407,6 +409,11 @@ def run(argv=None) -> int:
         export_errors_csv(os.path.join(args.out, f"{pfx}_Errors.csv"), all_errors)
         if all_errors:
             log(f"{len(all_errors)} Objekt(e) mit nicht konvertierbaren Phasen-Werten — siehe {pfx}_Errors.csv", "warn")
+    if "webform" in exports:
+        theme_colors = {k: cat.THEME[k]["hex"] for k in
+                        ("bestand", "already_built", "current_build", "current_demolish", "unclassified")}
+        wf_data = build_webform_data(groups, bau_props, rueck_props, combos, theme_colors)
+        export_webform(args.out, pfx, wf_data)
 
     # 13) Optionale Zusatz-Ausgaben
     if args.extract_csv:

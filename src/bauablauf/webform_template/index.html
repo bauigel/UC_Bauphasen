@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bauphasen</title>
+<style>
+  body { font-family: sans-serif; font-size: 13px; margin: 8px; }
+  #ribbon { border-bottom: 1px solid #ccc; padding-bottom: 6px; margin-bottom: 8px; }
+  #ribbon b { font-size: 16px; }
+  button.phase { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 7px 10px; cursor: pointer; }
+  button.phase.active { outline: 2px solid #2196F3; font-weight: bold; }
+  #legend span { display: inline-block; margin-right: 10px; }
+  #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 4px; border: 1px solid #666; }
+  #info { color: #555; margin-top: 6px; min-height: 1em; }
+  #all { margin-top: 8px; padding: 7px 10px; }
+</style>
+</head>
+<body>
+<div id="ribbon"><b>Bauphasen</b> <span id="info"></span></div>
+<div id="buttons"></div>
+<button id="all" onclick="showAll()">Alle anzeigen / Reset</button>
+<div id="legend"></div>
+<script src="data.js"></script>
+<script src="bauphasen.js"></script>
+</body>
+</html>
