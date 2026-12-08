@@ -69,7 +69,9 @@ async function ensureColorItem(api, sid, bucket, colorObj) {
     const d = await api.getColorItemData(iid);
     if (d && d.name === bucket) return iid;
   }
-  const it = await api.addColorItem(sid, { color: colorObj, name: bucket });
+  // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
+  const c = { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a };
+  const it = await api.addColorItem(sid, { color: c, name: bucket });
   return it && it.id ? it.id : it;
 }
 
