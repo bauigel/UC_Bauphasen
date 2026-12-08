@@ -37,11 +37,31 @@ async function showConsole() {
 async function idsForRaws(all, raws) {
   const api = A();
   let ids = [];
+  // DESITE-Filter: Leerzeichen = OR, * = Wildcard, nicht case-sensitiv.
+  // -> saubere Rohwerte (keine Leerzeichen/*/?) buendeln wir in EINEN Call pro Property,
+  //    Rohwerte mit Sonderzeichen filtern wir einzeln (sonst false positives).
+  const cleanByProp = {}, single = [];
   for (const r of (raws || [])) {
+    if (/[\s*?]/.test(r.raw)) single.push(r);
+    else {
+      const key = r.prop + "|" + r.dt;
+      (cleanByProp[key] = cleanByProp[key] || []).push(r.raw);
+    }
+  }
+  for (const key of Object.keys(cleanByProp)) {
+    const sep = key.indexOf("|");
+    const prop = key.slice(0, sep), dt = key.slice(sep + 1);
+    const pattern = cleanByProp[key].join(" ");          // "10 20 30" = 10 ODER 20 ODER 30
     const t0 = now();
-    // checkInherited=false: 3,7x schneller (674 ms vs 2463 ms, probe v7) — Werte sitzen direkt am Element
+    // checkInherited=false: 3,7x schneller (674 ms vs 2463 ms, probe v7)
+    const part = await api.filterByProperty(all, prop, dt, pattern, false, "geometry");
+    log("filterByProperty OR '" + pattern + "' -> " + part.length + " Treffer (" + (now() - t0).toFixed(0) + " ms)");
+    ids = ids.concat(part);
+  }
+  for (const r of single) {
+    const t0 = now();
     const part = await api.filterByProperty(all, r.prop, r.dt, r.raw, false, "geometry");
-    log("filterByProperty " + r.prop + " = '" + r.raw + "' -> " + part.length + " Treffer (" + (now() - t0).toFixed(0) + " ms)");
+    log("filterByProperty '" + r.prop + "' = '" + r.raw + "' -> " + part.length + " Treffer (" + (now() - t0).toFixed(0) + " ms)");
     ids = ids.concat(part);
   }
   return ids;

@@ -296,6 +296,8 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn("function buildAllSchemes(", js)
         self.assertIn("setActiveColorScheme(sid)", js)
         self.assertIn("getElementsFromColorItem", js)          # aktive Objekte aus dem Scheme
+        self.assertIn('join(" ")', js)                         # OR-Bündelung (Leerzeichen = OR)
+        self.assertIn("checkInherited=false", js) or self.assertIn(", false, \"geometry\")", js)
 
     def test_text_extraction(self):
         reset_phase_state()
