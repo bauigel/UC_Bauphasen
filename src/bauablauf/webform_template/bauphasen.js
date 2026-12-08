@@ -62,16 +62,21 @@ async function ensureScheme(api, name) {
   return sch && sch.id ? sch.id : sch;
 }
 
-// ColorItem pro Bucket-Name innerhalb des Schemes wiederverwenden
+// ColorItem pro Bucket-Name wiederverwenden UND aktualisieren (setColorItemData),
+// damit alte Items mit a:0 aus frueheren Laeufen nicht haengen bleiben
 async function ensureColorItem(api, sid, bucket, colorObj) {
+  // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
+  const data = { color: { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a },
+                 name: bucket, outline: false };
   const items = await api.getColorItemsFromColorScheme(sid);   // Item-GUIDs
   for (const iid of (items || [])) {
     const d = await api.getColorItemData(iid);
-    if (d && d.name === bucket) return iid;
+    if (d && d.name === bucket) {
+      await api.setColorItemData(iid, data);                  // Farbe/Alpha aktualisieren
+      return iid;
+    }
   }
-  // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
-  const c = { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a };
-  const it = await api.addColorItem(sid, { color: c, name: bucket });
+  const it = await api.addColorItem(sid, data);
   return it && it.id ? it.id : it;
 }
 

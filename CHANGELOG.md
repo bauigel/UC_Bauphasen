@@ -12,7 +12,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 - **WebForm-Farben:** `addColorItem` erwartet die Farbe als Objekt `{r,g,b,a}` (0–255) — ein `#hex`-String wurde als `{a:0,r:0,g:0,b:0}` übernommen (schwarz/transparent). Alpha kommt jetzt aus der THEME-Konfiguration (`ifcT`): `a = (1-ifcT)*255` (deckend 255, Abbruch 128).
 - **WebForm-Duplikate:** ColorScheme und ColorItems werden per Name über `getColorSchemeList`/`getColorSchemeData` bzw. `getColorItemsFromColorScheme`/`getColorItemData` wiederverwendet statt neu angelegt; Element-Zuordnungen werden vor dem Neuaufbau per `removeAllElementsFromColorScheme` geleert.
 - **WebForm-Sichtbarkeit:** Pro Phase werden jetzt ALLE Objekte angezeigt und kategorisiert eingefärbt (in Erstellung / Abbruch / bereits gebaut / Bestand / ohne Phaseninfo) — vorher blieben Bestand und bereits gebaute Objekte unsichtbar. `data.js` enthält dafür zusätzlich `bauBeforeRaws` (bp < Phase), `bestandRaws` (bp = 0) und globale `allBauRaws`/`allRueckRaws`; Selektion/Zoom nur noch auf die aktiven Objekte der Phase.
-- **WebForm-Farbformat:** `addColorItem` übernimmt die Farbe als verschachteltes Objekt `{color:{r,g,b,a}, name}` — flache `{r,g,b}`- oder `#hex`-Eingaben landen als `a:0` (weiß/transparent).
+- **WebForm-Farbformat:** `addColorItem` übernimmt die Farbe als verschachteltes Objekt `{color:{r,g,b,a}, name}` — flache `{r,g,b}`- oder `#hex`-Eingaben landen als `a:0` (weiß/transparent). Beim Wiederverwenden bestehender ColorItems wird zusätzlich `setColorItemData` aufgerufen (mit `outline:false`), damit alte Items mit `a:0` aus früheren Läufen aktualisiert werden.
 
 ## [0.2.0] - 2026-12-02
 
