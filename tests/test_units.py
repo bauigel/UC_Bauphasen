@@ -285,6 +285,12 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn("2026-07-06T00:00:00", txt)              # Rohwert der Phase
         self.assertNotIn("wallGID1", txt)                      # keine GUIDs im Export
         self.assertNotIn("wallErrGID", txt)
+        # Logging-Checkbox + log()-Aufrufe im Template
+        html = open(os.path.join(mod, "index.html"), encoding="utf-8").read()
+        js = open(os.path.join(mod, "bauphasen.js"), encoding="utf-8").read()
+        self.assertIn('id="logchk"', html)
+        self.assertIn("function log(", js)
+        self.assertIn("toISOString()", js)                     # Zeitstempel
 
     def test_text_extraction(self):
         reset_phase_state()

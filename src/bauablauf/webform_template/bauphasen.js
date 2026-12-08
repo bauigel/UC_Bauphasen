@@ -16,14 +16,33 @@ function A() {
 }
 const DATA = window.BAUPHASEN_DATA || { groups: [], colors: {}, properties: { bau: [], rueck: [] } };
 let activeLabel = null;
+let LOG_ENABLED = false;
+
+// Logging in die VDC-Debug-Konsole (sichtbar via showConsole), mit Zeitstempel
+function log(msg) {
+  if (!LOG_ENABLED) return;
+  const d = new Date();
+  const ts = d.toISOString().substr(11, 12);   // HH:MM:ss.mmm (UTC)
+  try { console.log("[Bauphasen " + ts + "] " + msg); } catch (e) {}
+}
+function now() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
 
 function setInfo(t) { const el = document.getElementById("info"); if (el) el.textContent = t; }
+
+async function showConsole() {
+  const api = A();
+  if (api && api.showConsole) { await api.showConsole(true); log("Konsole geoeffnet"); }
+}
 
 async function idsForRaws(all, raws) {
   const api = A();
   let ids = [];
-  for (const r of (raws || []))
-    ids = ids.concat(await api.filterByProperty(all, r.prop, r.dt, r.raw, true, "geometry"));
+  for (const r of (raws || [])) {
+    const t0 = now();
+    const part = await api.filterByProperty(all, r.prop, r.dt, r.raw, true, "geometry");
+    log("filterByProperty " + r.prop + " = '" + r.raw + "' -> " + part.length + " Treffer (" + (now() - t0).toFixed(0) + " ms)");
+    ids = ids.concat(part);
+  }
   return ids;
 }
 
@@ -83,12 +102,15 @@ async function ensureColorItem(api, sid, bucket, colorObj) {
 async function showGroup(g) {
   const api = A();
   if (!api) { setInfo("kein API-Objekt (vdcApp) gefunden"); return; }
+  const t0 = now();
   setInfo("lädt …");
   activeLabel = g.label;
   document.querySelectorAll("button.phase").forEach(b =>
     b.classList.toggle("active", b.textContent === g.label));
+  log("showGroup '" + g.label + "' gestartet");
 
   const all = await api.getAllElements("geometry");
+  log("getAllElements -> " + all.length + " Elemente (" + (now() - t0).toFixed(0) + " ms)");
   const allRaws = (DATA.allBauRaws || []).concat(DATA.allRueckRaws || []);
 
   let buckets;
@@ -119,15 +141,20 @@ async function showGroup(g) {
   const activeIds = (buckets.current_build || []).concat(buckets.current_demolish || []);
   const total = Object.values(buckets).reduce((n, a) => n + a.length, 0);
 
+  let t = now();
   await ensureSmartSet(g);
+  log("SmartSet '" + g.label + "' (" + (now() - t).toFixed(0) + " ms)");
 
   // ALLE Objekte sichtbar (Bestand/bereits gebaut inklusive), nur aktive selektieren
+  t = now();
   await api.setAllElementsVisible(true, "geometry");
   await api.setElementsSelected(true, activeIds);
   if (activeIds.length) await api.zoomToObjects(activeIds.join(";"));
   else await api.zoomToVisible();
+  log("Sichtbarkeit/Selektion/Zoom (" + (now() - t).toFixed(0) + " ms)");
 
   // einfärben: Scheme + Items wiederverwenden, Element-Zuordnung neu aufbauen
+  t = now();
   const sid = await ensureScheme(api, "Bauphasen " + g.label);
   await api.removeAllElementsFromColorScheme(sid);      // alte Zuordnungen weg
   for (const [bucket, bucketIds] of Object.entries(buckets)) {
@@ -135,20 +162,26 @@ async function showGroup(g) {
     const colorObj = (DATA.colors && DATA.colors[bucket]) || { r: 136, g: 136, b: 136, a: 255 };
     const iid = await ensureColorItem(api, sid, bucket, colorObj);
     await api.addElementsToColorItem(iid, bucketIds);   // JS-Array!
+    log("ColorItem '" + bucket + "' <- " + bucketIds.length + " Objekte");
   }
   await api.setActiveColorScheme(sid);
+  log("ColorScheme '" + g.label + "' aktiv (" + (now() - t).toFixed(0) + " ms)");
 
   setInfo(g.label + ": " + total + " Objekte");
+  log("showGroup '" + g.label + "' fertig: " + total + " Objekte, aktiv " + activeIds.length +
+      ", gesamt " + (now() - t0).toFixed(0) + " ms");
 }
 
 async function showAll() {
   const api = A();
   if (!api) return;
+  const t0 = now();
   activeLabel = null;
   document.querySelectorAll("button.phase").forEach(b => b.classList.remove("active"));
   await api.setAllElementsVisible(true, "geometry");
   await api.setActiveColorScheme("");   // Reset
   setInfo("alle Objekte sichtbar");
+  log("showAll fertig (" + (now() - t0).toFixed(0) + " ms)");
 }
 
 function render() {
@@ -173,6 +206,12 @@ function render() {
 
 window.addEventListener("load", () => {
   render();
+  const chk = document.getElementById("logchk");
+  if (chk) chk.addEventListener("change", async () => {
+    LOG_ENABLED = chk.checked;
+    if (LOG_ENABLED) { const api = A(); if (api && api.showConsole) await api.showConsole(true); }
+    log("Logging " + (LOG_ENABLED ? "aktiviert" : "deaktiviert"));
+  });
   const api = A();
   if (api) {
     if (api.visibilityChanged) api.visibilityChanged.connect(() => {});
@@ -185,4 +224,5 @@ window.addEventListener("load", () => {
     });
   }
   setInfo(DATA.groups.length + " Phasen");
+  log("WebForm geladen: " + DATA.groups.length + " Phasen-Gruppen, dateMode=" + DATA.dateMode);
 });
