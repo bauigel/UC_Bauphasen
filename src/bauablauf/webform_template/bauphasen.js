@@ -46,28 +46,65 @@ async function idsForRaws(all, raws) {
   return ids;
 }
 
-// SmartSet pro Phase persistent anlegen (ueberlebt IFC-Reload) + aktivieren
-async function ensureSmartSet(g) {
+// Buckets pro Gruppe berechnen (einmalig via filterByProperty, siehe buildAllSchemes)
+async function computeBuckets(api, g, all) {
+  const allRaws = (DATA.allBauRaws || []).concat(DATA.allRueckRaws || []);
+  if (g.isBest) return { bestand: all.slice() };
+  if (g.isEnd) {
+    const withPhase = await idsForRaws(all, allRaws);
+    const s = new Set(withPhase);
+    return { already_built: withPhase, unclassified: all.filter(id => !s.has(id)) };
+  }
+  const curBau = await idsForRaws(all, g.bauRaws);
+  const curRueck = await idsForRaws(all, g.rueckRaws);
+  const before = await idsForRaws(all, g.bauBeforeRaws || []);
+  const best = await idsForRaws(all, g.bestandRaws || []);
+  const withPhase = await idsForRaws(all, allRaws);
+  const sBau = new Set(curBau), sR = new Set(curRueck), sBef = new Set(before),
+        sBest = new Set(best), sAll = new Set(withPhase);
+  return {
+    current_build: curBau,
+    current_demolish: curRueck.filter(id => !sBau.has(id)),
+    already_built: before.filter(id => !sBau.has(id) && !sR.has(id)),
+    bestand: best.filter(id => !sBau.has(id) && !sR.has(id) && !sBef.has(id)),
+    unclassified: all.filter(id => !sAll.has(id))
+  };
+}
+
+// Einmalig alle Farbschemas mit verlinkten Objekten erzeugen (persistentes Refresh bei Modell-Aenderung)
+async function buildAllSchemes() {
   const api = A();
-  const name = "Bauphasen/" + g.label;
-  try {
-    const list = await api.getPropertyTypeBookmarkList();
-    for (const b of (list || [])) {
-      if ((b.name || b.Name) === name) {
-        await api.activatePropertyTypeBookmark(b.id || b.ID || b.name);
-        return;
-      }
+  if (!api) { setInfo("kein API-Objekt (vdcApp) gefunden"); return; }
+  const t0 = now();
+  setInfo("erzeuge Farbschemas …");
+  log("buildAllSchemes gestartet (" + DATA.groups.length + " Gruppen)");
+  const all = await api.getAllElements("geometry");
+  log("getAllElements -> " + all.length + " Elemente (" + (now() - t0).toFixed(0) + " ms)");
+  for (const g of DATA.groups) {
+    const tg = now();
+    const buckets = await computeBuckets(api, g, all);
+    const sid = await ensureScheme(api, "Bauphasen " + g.label);
+    await api.removeAllElementsFromColorScheme(sid);
+    for (const [bucket, bucketIds] of Object.entries(buckets)) {
+      if (!bucketIds.length) continue;
+      const colorObj = (DATA.colors && DATA.colors[bucket]) || { r: 136, g: 136, b: 136, a: 255 };
+      const iid = await ensureColorItem(api, sid, bucket, colorObj);
+      await api.addElementsToColorItem(iid, bucketIds);
     }
-    // Regeln gruppiert nach Property
-    const byProp = {};
-    for (const r of (g.bauRaws || []).concat(g.rueckRaws || [])) {
-      (byProp[r.prop] = byProp[r.prop] || []).push({ op: "eq", value: String(r.raw) });
-    }
-    const geometry = Object.entries(byProp).map(([prop, rules]) => ({ name: prop, rules }));
-    const add = await api.addPropertyTypeBookmark({ name, PropertyTypes: { geometry } });
-    const bid = add && add.id ? add.id : add;
-    await api.activatePropertyTypeBookmark(bid);
-  } catch (e) { console.log("SmartSet: " + e); }
+    log("Scheme '" + g.label + "' aufgebaut (" + (now() - tg).toFixed(0) + " ms)");
+  }
+  setInfo("Farbschemas bereit");
+  log("buildAllSchemes fertig (" + (now() - t0).toFixed(0) + " ms)");
+}
+
+// Scheme-ID per Name suchen
+async function schemeIdByName(api, name) {
+  const list = await api.getColorSchemeList();
+  for (const id of (list || [])) {
+    const d = await api.getColorSchemeData(id);
+    if (d && d.name === name) return id;
+  }
+  return null;
 }
 
 // ColorScheme per Name wiederverwenden (sonst Duplikate bei jedem Klick)
@@ -109,67 +146,37 @@ async function showGroup(g) {
     b.classList.toggle("active", b.textContent === g.label));
   log("showGroup '" + g.label + "' gestartet");
 
-  const all = await api.getAllElements("geometry");
-  log("getAllElements -> " + all.length + " Elemente (" + (now() - t0).toFixed(0) + " ms)");
-  const allRaws = (DATA.allBauRaws || []).concat(DATA.allRueckRaws || []);
-
-  let buckets;
-  if (g.isBest) {
-    // Bestand: alles grau
-    buckets = { bestand: all.slice() };
-  } else if (g.isEnd) {
-    // Endzustand: alles mit Phaseninfo = bereits gebaut, Rest = ohne Phaseninfo
-    const withPhase = await idsForRaws(all, allRaws);
-    const s = new Set(withPhase);
-    buckets = { already_built: withPhase, unclassified: all.filter(id => !s.has(id)) };
-  } else {
-    const curBau = await idsForRaws(all, g.bauRaws);          // bp = Phase -> in Erstellung
-    const curRueck = await idsForRaws(all, g.rueckRaws);      // rp = Phase -> Abbruch
-    const before = await idsForRaws(all, g.bauBeforeRaws || []); // 0 < bp < Phase -> bereits gebaut
-    const best = await idsForRaws(all, g.bestandRaws || []);  // bp = 0 -> Bestand
-    const withPhase = await idsForRaws(all, allRaws);
-    const sBau = new Set(curBau), sR = new Set(curRueck), sBef = new Set(before),
-          sBest = new Set(best), sAll = new Set(withPhase);
-    buckets = {
-      current_build: curBau,
-      current_demolish: curRueck.filter(id => !sBau.has(id)),
-      already_built: before.filter(id => !sBau.has(id) && !sR.has(id)),
-      bestand: best.filter(id => !sBau.has(id) && !sR.has(id) && !sBef.has(id)),
-      unclassified: all.filter(id => !sAll.has(id))
-    };
+  // nur noch Scheme umschalten — kein filterByProperty pro Klick
+  const name = "Bauphasen " + g.label;
+  let sid = await schemeIdByName(api, name);
+  if (!sid) {
+    log("Scheme '" + name + "' fehlt -> buildAllSchemes");
+    await buildAllSchemes();
+    sid = await schemeIdByName(api, name);
   }
-  const activeIds = (buckets.current_build || []).concat(buckets.current_demolish || []);
-  const total = Object.values(buckets).reduce((n, a) => n + a.length, 0);
-
-  let t = now();
-  await ensureSmartSet(g);
-  log("SmartSet '" + g.label + "' (" + (now() - t).toFixed(0) + " ms)");
-
-  // ALLE Objekte sichtbar (Bestand/bereits gebaut inklusive), nur aktive selektieren
-  t = now();
+  if (!sid) { setInfo("kein Farbschema gefunden"); return; }
+  await api.setActiveColorScheme(sid);
   await api.setAllElementsVisible(true, "geometry");
+  log("Scheme aktiv + alle sichtbar (" + (now() - t0).toFixed(0) + " ms)");
+
+  // aktive Objekte = Elemente der Items current_build/current_demolish des aktiven Schemes
+  const t1 = now();
+  const items = await api.getColorItemsFromColorScheme(sid);
+  let activeIds = [], total = 0;
+  for (const iid of (items || [])) {
+    const d = await api.getColorItemData(iid);
+    const els = await api.getElementsFromColorItem(iid);
+    total += els.length;
+    if (d && (d.name === "current_build" || d.name === "current_demolish"))
+      activeIds = activeIds.concat(els);
+  }
   await api.setElementsSelected(true, activeIds);
   if (activeIds.length) await api.zoomToObjects(activeIds.join(";"));
   else await api.zoomToVisible();
-  log("Sichtbarkeit/Selektion/Zoom (" + (now() - t).toFixed(0) + " ms)");
-
-  // einfärben: Scheme + Items wiederverwenden, Element-Zuordnung neu aufbauen
-  t = now();
-  const sid = await ensureScheme(api, "Bauphasen " + g.label);
-  await api.removeAllElementsFromColorScheme(sid);      // alte Zuordnungen weg
-  for (const [bucket, bucketIds] of Object.entries(buckets)) {
-    if (!bucketIds.length) continue;
-    const colorObj = (DATA.colors && DATA.colors[bucket]) || { r: 136, g: 136, b: 136, a: 255 };
-    const iid = await ensureColorItem(api, sid, bucket, colorObj);
-    await api.addElementsToColorItem(iid, bucketIds);   // JS-Array!
-    log("ColorItem '" + bucket + "' <- " + bucketIds.length + " Objekte");
-  }
-  await api.setActiveColorScheme(sid);
-  log("ColorScheme '" + g.label + "' aktiv (" + (now() - t).toFixed(0) + " ms)");
 
   setInfo(g.label + ": " + total + " Objekte");
   log("showGroup '" + g.label + "' fertig: " + total + " Objekte, aktiv " + activeIds.length +
-      ", gesamt " + (now() - t0).toFixed(0) + " ms");
+      ", Selektion/Zoom " + (now() - t1).toFixed(0) + " ms, gesamt " + (now() - t0).toFixed(0) + " ms");
 }
 
 async function showAll() {

@@ -291,6 +291,11 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn('id="logchk"', html)
         self.assertIn("function log(", js)
         self.assertIn("toISOString()", js)                     # Zeitstempel
+        # Farbschema-Vorausaufbau: eigener Button, Klick nur noch setActiveColorScheme
+        self.assertIn("buildAllSchemes", html)
+        self.assertIn("function buildAllSchemes(", js)
+        self.assertIn("setActiveColorScheme(sid)", js)
+        self.assertIn("getElementsFromColorItem", js)          # aktive Objekte aus dem Scheme
 
     def test_text_extraction(self):
         reset_phase_state()
