@@ -153,7 +153,7 @@ async function ensureScheme(api, name) {
 async function ensureColorItem(api, sid, bucket, colorObj) {
   // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
   const data = { color: { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a },
-                 name: bucket, outline: false };
+                 name: bucket, outline: true };   // Außenkanten zeichnen (Default lt. v5/v6)
   const items = await api.getColorItemsFromColorScheme(sid);   // Item-GUIDs
   for (const iid of (items || [])) {
     const d = await api.getColorItemData(iid);
