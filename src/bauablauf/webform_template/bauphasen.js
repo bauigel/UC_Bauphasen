@@ -17,6 +17,7 @@ function A() {
 const DATA = window.BAUPHASEN_DATA || { groups: [], colors: {}, properties: { bau: [], rueck: [] } };
 let activeLabel = null;
 let LOG_ENABLED = false;
+let SHOW_UNCLASSIFIED = true;
 
 // Logging in die VDC-Debug-Konsole (sichtbar via showConsole), mit Zeitstempel
 function log(msg) {
@@ -191,16 +192,22 @@ async function showGroup(g) {
   // sichtbare Objekte = Elemente des aktiven Schemes (hidden ist dort nicht verlinkt)
   const t1 = now();
   const items = await api.getColorItemsFromColorScheme(sid);
-  let visible = [], activeIds = [], total = 0;
+  let visible = [], activeIds = [], unclIds = [], total = 0;
   for (const iid of (items || [])) {
     const d = await api.getColorItemData(iid);
     const els = await api.getElementsFromColorItem(iid);
     total += els.length;
+    if (d && d.name === "unclassified") unclIds = unclIds.concat(els);
     visible = visible.concat(els);
     if (d && (d.name === "current_build" || d.name === "current_demolish"))
       activeIds = activeIds.concat(els);
   }
   visible = [...new Set(visible)];
+  if (!SHOW_UNCLASSIFIED) {                             // Checkbox: unclassified ausblenden
+    const u = new Set(unclIds);
+    visible = visible.filter(id => !u.has(id));
+    log("unclassified ausgeblendet: " + unclIds.length + " Objekte");
+  }
   await api.setAllElementsVisible(false, "geometry");
   await api.setElementsVisible(true, visible);          // hidden bleibt unsichtbar
   await api.setElementsSelected(true, activeIds);
@@ -251,6 +258,14 @@ window.addEventListener("load", () => {
     LOG_ENABLED = chk.checked;
     if (LOG_ENABLED) { const api = A(); if (api && api.showConsole) await api.showConsole(true); }
     log("Logging " + (LOG_ENABLED ? "aktiviert" : "deaktiviert"));
+  });
+  const uncl = document.getElementById("unclchk");
+  if (uncl) uncl.addEventListener("change", async () => {
+    SHOW_UNCLASSIFIED = uncl.checked;
+    log("unclassified anzeigen = " + SHOW_UNCLASSIFIED);
+    // aktive Phase neu anwenden (nur Sichtbarkeit, kein Rebuild)
+    const g = (DATA.groups || []).find(g => g.label === activeLabel);
+    if (g) await showGroup(g);
   });
   const api = A();
   if (api) {
