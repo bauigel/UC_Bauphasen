@@ -67,29 +67,38 @@ async function idsForRaws(all, raws) {
   return ids;
 }
 
-// Buckets pro Gruppe berechnen (einmalig via filterByProperty, siehe buildAllSchemes)
+function union() { const s = new Set(); for (const a of arguments) for (const id of a) s.add(id); return [...s]; }
+function minus(a) { const s = new Set(); for (let i = 1; i < arguments.length; i++) for (const id of arguments[i]) s.add(id); return a.filter(id => !s.has(id)); }
+const EPS = 1e-4;
+const inP = (P, r) => P.some(p => Math.abs(p - r.ph) < EPS);
+
+async function idsForPhasedRaws(all, raws, pred) { return idsForRaws(all, (raws || []).filter(pred)); }
+
+// Buckets + hidden nach Logik aus categorize.py (categorize_for_phase_group):
+// hidden = bp > phaseMax ODER 0 < rp < phaseMin (noch nicht gebaut / bereits abgerissen)
 async function computeBuckets(api, g, all) {
-  const allRaws = (DATA.allBauRaws || []).concat(DATA.allRueckRaws || []);
-  if (g.isBest) return { bestand: all.slice() };
-  if (g.isEnd) {
-    const withPhase = await idsForRaws(all, allRaws);
-    const s = new Set(withPhase);
-    return { already_built: withPhase, unclassified: all.filter(id => !s.has(id)) };
-  }
-  const curBau = await idsForRaws(all, g.bauRaws);
-  const curRueck = await idsForRaws(all, g.rueckRaws);
-  const before = await idsForRaws(all, g.bauBeforeRaws || []);
-  const best = await idsForRaws(all, g.bestandRaws || []);
-  const withPhase = await idsForRaws(all, allRaws);
-  const sBau = new Set(curBau), sR = new Set(curRueck), sBef = new Set(before),
-        sBest = new Set(best), sAll = new Set(withPhase);
-  return {
-    current_build: curBau,
-    current_demolish: curRueck.filter(id => !sBau.has(id)),
-    already_built: before.filter(id => !sBau.has(id) && !sR.has(id)),
-    bestand: best.filter(id => !sBau.has(id) && !sR.has(id) && !sBef.has(id)),
-    unclassified: all.filter(id => !sAll.has(id))
+  const bau = g.bauRaws || [], rueck = g.rueckRaws || [];
+  if (g.isBest) return { buckets: { bestand: all.slice() }, hidden: [] };
+  const P = g.phases || [];
+  const pMin = P.length ? Math.min(...P) : 0;
+  const pMax = g.isEnd ? Infinity : (P.length ? Math.max(...P) : 0);
+  const B_eq = await idsForPhasedRaws(all, bau, r => inP(P, r));
+  const R_eq = await idsForPhasedRaws(all, rueck, r => inP(P, r));
+  const B_gt = await idsForPhasedRaws(all, bau, r => r.ph > pMax + EPS);          // noch nicht gebaut
+  const R_lt = await idsForPhasedRaws(all, rueck, r => r.ph > EPS && r.ph < pMin - EPS); // bereits abgerissen
+  const R_gt = g.isEnd ? await idsForPhasedRaws(all, rueck, r => r.ph > EPS) : []; // Endzustand: rueck>0 -> weg
+  const B_lt = await idsForPhasedRaws(all, bau, r => r.ph > EPS && r.ph < pMin - EPS);
+  const B_0  = await idsForPhasedRaws(all, bau, r => Math.abs(r.ph) < EPS);
+  const allPh = await idsForRaws(all, DATA.allRaws || []);
+  const hidden = union(B_gt, R_lt, R_gt);
+  const buckets = {
+    current_build: B_eq,
+    current_demolish: minus(R_eq, B_eq),
+    already_built: minus(B_lt, R_eq, R_lt, B_eq),
+    bestand: minus(B_0, R_eq, R_lt, B_eq),
+    unclassified: minus(all, allPh)
   };
+  return { buckets, hidden };
 }
 
 // Einmalig alle Farbschemas mit verlinkten Objekten erzeugen (persistentes Refresh bei Modell-Aenderung)
@@ -103,7 +112,7 @@ async function buildAllSchemes() {
   log("getAllElements -> " + all.length + " Elemente (" + (now() - t0).toFixed(0) + " ms)");
   for (const g of DATA.groups) {
     const tg = now();
-    const buckets = await computeBuckets(api, g, all);
+    const { buckets } = await computeBuckets(api, g, all);   // hidden ist nicht im Scheme
     const sid = await ensureScheme(api, "Bauphasen " + g.label);
     await api.removeAllElementsFromColorScheme(sid);
     for (const [bucket, bucketIds] of Object.entries(buckets)) {
@@ -177,20 +186,23 @@ async function showGroup(g) {
   }
   if (!sid) { setInfo("kein Farbschema gefunden"); return; }
   await api.setActiveColorScheme(sid);
-  await api.setAllElementsVisible(true, "geometry");
-  log("Scheme aktiv + alle sichtbar (" + (now() - t0).toFixed(0) + " ms)");
+  log("Scheme aktiv (" + (now() - t0).toFixed(0) + " ms)");
 
-  // aktive Objekte = Elemente der Items current_build/current_demolish des aktiven Schemes
+  // sichtbare Objekte = Elemente des aktiven Schemes (hidden ist dort nicht verlinkt)
   const t1 = now();
   const items = await api.getColorItemsFromColorScheme(sid);
-  let activeIds = [], total = 0;
+  let visible = [], activeIds = [], total = 0;
   for (const iid of (items || [])) {
     const d = await api.getColorItemData(iid);
     const els = await api.getElementsFromColorItem(iid);
     total += els.length;
+    visible = visible.concat(els);
     if (d && (d.name === "current_build" || d.name === "current_demolish"))
       activeIds = activeIds.concat(els);
   }
+  visible = [...new Set(visible)];
+  await api.setAllElementsVisible(false, "geometry");
+  await api.setElementsVisible(true, visible);          // hidden bleibt unsichtbar
   await api.setElementsSelected(true, activeIds);
   if (activeIds.length) await api.zoomToObjects(activeIds.join(";"));
   else await api.zoomToVisible();

@@ -420,16 +420,18 @@ class TestWebformData(unittest.TestCase):
         self.assertIn("Bestand", labels)
         self.assertIn("Endzustand", labels)
         g_phase = next(g for g in data["groups"] if g["label"] == "2026-07-06")
-        self.assertTrue(any(r["raw"] == "2026-07-06T00:00:00" and r["prop"] == "CH_Ing_Uebergeordnet:Bauphase"
+        self.assertEqual(g_phase["phases"], [1.0])
+        self.assertTrue(any(r["raw"] == "2026-07-06T00:00:00" and r["ph"] == 1.0
+                            and r["prop"] == "CH_Ing_Uebergeordnet:Bauphase"
                             for r in g_phase["bauRaws"]))
-        g_best = next(g for g in data["groups"] if g["isBest"])
-        self.assertTrue(any(r["raw"] == "2026-01-01T00:00:00" for r in g_best["bauRaws"]))
-        # globale Rohwert-Listen fuer unclassified + bereits-gebucht-Kategorien
-        self.assertTrue(any(r["raw"] == "2026-07-06T00:00:00" for r in data["allBauRaws"]))
-        self.assertTrue(data["allRueckRaws"])
+        # globale Rohwertliste mit Phasenzahl (unclassified + JS-seitige Zuordnung)
+        self.assertTrue(any(r["raw"] == "2026-07-06T00:00:00" and r["ph"] == 1.0 and not r["isRueck"]
+                            for r in data["allRaws"]))
+        self.assertTrue(any(r["isRueck"] and r["ph"] == 0.0 for r in data["allRaws"]))
         for g in data["groups"]:
-            self.assertIn("bauBeforeRaws", g)
-            self.assertIn("bestandRaws", g)
+            self.assertIn("phases", g)
+            for r in g["bauRaws"] + g["rueckRaws"]:
+                self.assertIn("ph", r)
         # THEME-Farben als {r,g,b,a,hex}; Alpha aus ifcT: deckend a=255, Abbruch (0.5) a=128
         self.assertEqual(data["colors"]["current_build"],
                          {"r": 255, "g": 0, "b": 0, "a": 255, "hex": "#FF0000"})
@@ -450,13 +452,12 @@ class TestWebformData(unittest.TestCase):
                    "is_rueck": False}]
         colors = {"current_build": cat.THEME["current_build"]}
         data = build_webform_data(groups, [("P", "Bauphase")], [], combos, colors)
-        # numerischer Modus: "LF 3" -> 3.0, "3" -> 3.0 -> beide in Phase 3
+        # numerischer Modus: jeder Rohwert mit Phasenzahl ph
         g = data["groups"][0]
-        raws = sorted(r["raw"] for r in g["bauRaws"])
-        self.assertEqual(raws, ["3", "LF 3"])
-        # bereits gebaut (bp=1 < 3) und Bestand (bp=0) landen in eigenen Listen
-        self.assertEqual([r["raw"] for r in g["bauBeforeRaws"]], ["1"])
-        self.assertEqual([r["raw"] for r in g["bestandRaws"]], ["0"])
+        self.assertEqual(g["phases"], [3.0])
+        byRaw = {r["raw"]: r["ph"] for r in g["bauRaws"]}
+        self.assertEqual(byRaw, {"LF 3": 3.0, "3": 3.0, "1": 1.0, "0": 0.0})
+        self.assertEqual({r["raw"]: r["ph"] for r in data["allRaws"]}, byRaw)
         self.assertEqual(data["properties"]["bau"][0]["datatype"], "xs:string")  # erster Typ IFCLABEL
         tmp = tempfile.mkdtemp(prefix="bauablauf_wfmod_")
         mod = export_webform(tmp, "UC_Bauablauf", data)
