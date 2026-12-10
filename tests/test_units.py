@@ -298,6 +298,7 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn("bestand: B_0, unclassified: uncl", js) # Bestand: unclassified eigener Bucket
         self.assertIn("clearSelection()", js)                 # nach Phasenwahl keine Selektion
         self.assertIn("removeColorItem(iid)", js)             # stale a:0-Items werden entfernt, nicht nur setColorItemData
+        self.assertIn("colorObj.r / 255", js)                 # VDC clamped Farbkanäle >1 auf 1 -> Floats 0..1 senden
         self.assertNotIn("setElementsSelected(true", js)
         self.assertIn("isBest", js)                           # Bestand: nur bp==0 sichtbar
         self.assertIn("function log(", js)

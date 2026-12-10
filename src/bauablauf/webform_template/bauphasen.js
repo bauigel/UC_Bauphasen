@@ -166,8 +166,10 @@ async function ensureScheme(api, name) {
 // anlegen — setColorItemData aendert die Farbe in VDC 4.2 nicht zuverlaessig; alte
 // Items mit a:0 aus frueheren Laeufen wuerden sonst weiss bleiben.
 async function ensureColorItem(api, sid, bucket, colorObj) {
-  // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
-  const data = { color: { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a },
+  // WICHTIG: VDC interpretiert die Farbkanäle als Floats 0..1 und clampt Werte >1 auf 1.
+  // (255,0,0) -> rot, aber (153,153,153) -> (1,1,1) = WEISS. Daher r/g/b/a durch 255 teilen!
+  const data = { color: { r: colorObj.r / 255, g: colorObj.g / 255, b: colorObj.b / 255,
+                          a: (colorObj.a == null ? 255 : colorObj.a) / 255 },
                  name: bucket, outline: true };   // Außenkanten zeichnen (Default lt. v5/v6)
   const items = await api.getColorItemsFromColorScheme(sid);   // Item-GUIDs
   for (const iid of (items || [])) {
