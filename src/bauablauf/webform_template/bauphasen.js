@@ -17,7 +17,7 @@ function A() {
 const DATA = window.BAUPHASEN_DATA || { groups: [], colors: {}, properties: { bau: [], rueck: [] } };
 let activeLabel = null;
 let LOG_ENABLED = false;
-let SHOW_UNCLASSIFIED = true;
+let SHOW_UNCLASSIFIED = false;                          // Default: unclassified ausblenden
 
 // Logging in die VDC-Debug-Konsole (sichtbar via showConsole), mit Zeitstempel
 function log(msg) {
@@ -274,13 +274,16 @@ window.addEventListener("load", () => {
     log("Logging " + (LOG_ENABLED ? "aktiviert" : "deaktiviert"));
   });
   const uncl = document.getElementById("unclchk");
-  if (uncl) uncl.addEventListener("change", async () => {
-    SHOW_UNCLASSIFIED = uncl.checked;
-    log("unclassified anzeigen = " + SHOW_UNCLASSIFIED);
-    // aktive Phase neu anwenden (nur Sichtbarkeit, kein Rebuild)
-    const g = (DATA.groups || []).find(g => g.label === activeLabel);
-    if (g) await showGroup(g);
-  });
+  if (uncl) {
+    SHOW_UNCLASSIFIED = uncl.checked;                    // Default lt. HTML (nicht angehakt)
+    uncl.addEventListener("change", async () => {
+      SHOW_UNCLASSIFIED = uncl.checked;
+      log("unclassified anzeigen = " + SHOW_UNCLASSIFIED);
+      // aktive Phase neu anwenden (nur Sichtbarkeit, kein Rebuild)
+      const g = (DATA.groups || []).find(g => g.label === activeLabel);
+      if (g) await showGroup(g);
+    });
+  }
   const api = A();
   if (api) {
     if (api.visibilityChanged) api.visibilityChanged.connect(() => {});

@@ -290,6 +290,8 @@ class TestSyntheticIfc(unittest.TestCase):
         js = open(os.path.join(mod, "bauphasen.js"), encoding="utf-8").read()
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
+        self.assertNotIn('id="unclchk" checked', html)        # Default: nicht angehakt
+        self.assertIn("let SHOW_UNCLASSIFIED = false", js)
         self.assertIn("minus(B_0, R_pos)", js)                # Endzustand: rp>0 nicht als Bestand
         self.assertIn("bestand: B_0, unclassified: uncl", js) # Bestand: unclassified eigener Bucket
         self.assertIn("clearSelection()", js)                 # nach Phasenwahl keine Selektion
