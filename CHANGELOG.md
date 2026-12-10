@@ -3,10 +3,10 @@
 Alle nennenswerten Änderungen an diesem Projekt.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/). Die aktuelle Projektversion steht in `pyproject.toml`.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-10
 
 ### Added
-- **WebForm-Export `webform`** (in `--export all`): erzeugt `bauphasen.module/` für den Thinkproject VDC Manager 4.2 — `data.js` mit Regeln only (Property-Namen `Pset:Property`, Rohwerte pro Phasen-Gruppe, THEME-Farben), keine GUIDs; das WebForm filtert zur Laufzeit per `filterByProperty`, legt pro Phase ein persistentes SmartSet an (`addPropertyTypeBookmark`), zeigt Bauteile isoliert/selektiert/gezoomt an und färbt sie per `addColorScheme`/`addColorItem`/`setActiveColorScheme`. API-Aufrufe per Live-Probe am VDC 4.2 verifiziert. Bei IFC-Änderungen (neue GUIDs) bleibt das WebForm gültig.
+- **WebForm-Export `webform`** (in `--export all`): erzeugt `bauphasen.module/` für den Thinkproject VDC Manager 4.2 — `data.js` mit Regeln only (Property-Namen `Pset:Property`, Rohwerte pro Phasen-Gruppe, THEME-Farben), keine GUIDs; das WebForm filtert zur Laufzeit per `filterByProperty`, legt pro Phase ein persistentes Farbschema an (`addColorScheme`/`addColorItem`), zeigt die Bauteile der Phase isoliert an, zoomt auf die aktiven (Bau/Abbruch) und färbt sie per `setActiveColorScheme`. API-Aufrufe per Live-Probe am VDC 4.2 verifiziert. Bei IFC-Änderungen (neue GUIDs) bleibt das WebForm gültig.
 - **WebForm-Logging:** Checkbox „Logging" im WebForm — bei Aktivierung werden Zeitstempel-Logeinträge (`[Bauphasen HH:MM:ss.mmm] …`) inkl. Dauer pro Vorgang (Filter, SmartSet, Sichtbarkeit/Zoom, ColorScheme, Gesamtdauer) in die VDC-Debug-Konsole geschrieben (`console.log`, Konsole via `showConsole(true)` oder Button „Konsole").
 
 - **WebForm:** Buttons „Alle anzeigen / Reset“ und „Farbschemas für Bauphasen erzeugen“ teilen sich eine CSS-Regel (`#all, #build`) — gleiche Höhe/Padding; über und unter den Buttons (zur Legende) derselbe Abstand (`#all, #legend { margin-top: 8px }`).

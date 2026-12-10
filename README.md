@@ -63,7 +63,7 @@ Beispiele:
 | `<prefix>_Searchsets.xml` | Navisworks Selectionsets je Bau-/Rueckbauphasen-Rohwert |
 | `<prefix>_Timeliner.csv` | Navisworks TimeLiner: `SyncID,Name` mit `BP_<p>` / `RB_<p>` (BOM+LF) |
 | `<prefix>_Errors.csv` | Error-Log: Objekte, deren Bauphase/Rueckbauphase **nicht konvertiert** werden konnte — Spalten `Dateiname;GUID;Objektname;Bauphase;Rueckbauphase` (Rohwerte, BOM+CRLF) |
-| `bauphasen.module/` | WebForm-Modul für den Thinkproject **VDC Manager 4.2**: pro Phasen-Klick Bauteile per `filterByProperty` filtern, isolieren, selektieren, zoomen und per ColorScheme einfärben (THEME-Farben), inkl. persistentem SmartSet pro Phase. Enthält nur Regeln (`data.js`: `Pset:Property`, Rohwerte pro Phase, Farben) — **keine GUIDs**, damit es bei IFC-Änderungen gültig bleibt. Installation: Ordner nach `<VDC-Projekt>/desite.modules/` kopieren, Kachel „Bauphasen" öffnen |
+| `bauphasen.module/` | WebForm-Modul für den Thinkproject **VDC Manager 4.2**: Button „Farbschemas für Bauphasen erzeugen" filtert einmalig per `filterByProperty` und legt pro Phase ein persistentes ColorScheme mit ColorItems an (THEME-Farben); der Phasen-Klick schaltet nur das aktive Schema um, blendet Nicht-Phase-Objekte aus und zoomt auf die aktiven (Bau/Abbruch). Enthält nur Regeln (`data.js`: `Pset:Property`, Rohwerte pro Phase, Farben) — **keine GUIDs**, damit es bei IFC-Änderungen gültig bleibt. Installation: Ordner nach `<VDC-Projekt>/desite.modules/` kopieren, Kachel „Bauphasen" öffnen |
 
 Bild-Exporte (PNG/JPEG/PDF/GIF) und der gefärbte IFC-Export sind **nicht**
 Bestandteil (erfordern 3D-Rendering; bewusst weggelassen).
