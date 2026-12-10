@@ -290,6 +290,8 @@ class TestSyntheticIfc(unittest.TestCase):
         js = open(os.path.join(mod, "bauphasen.js"), encoding="utf-8").read()
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
+        self.assertIn("minus(B_0, R_pos)", js)                # Endzustand: rp>0 nicht als Bestand
+        self.assertIn("isBest", js)                           # Bestand: nur bp==0 sichtbar
         self.assertIn("function log(", js)
         self.assertIn("toISOString()", js)                     # Zeitstempel
         # Farbschema-Vorausaufbau: eigener Button, Klick nur noch setActiveColorScheme

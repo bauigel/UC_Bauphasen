@@ -79,25 +79,38 @@ async function idsForPhasedRaws(all, raws, pred) { return idsForRaws(all, (raws 
 // hidden = bp > phaseMax ODER 0 < rp < phaseMin (noch nicht gebaut / bereits abgerissen)
 async function computeBuckets(api, g, all) {
   const bau = g.bauRaws || [], rueck = g.rueckRaws || [];
-  if (g.isBest) return { buckets: { bestand: all.slice() }, hidden: [] };
+  const allPh = await idsForRaws(all, DATA.allRaws || []);
+  const uncl = minus(all, allPh);
+  // Bestand (Phase 0): nur bp==0 (+ ohne Phaseninfo); bp>0 -> hidden
+  if (g.isBest) {
+    const B_gt = await idsForPhasedRaws(all, bau, r => r.ph > EPS);
+    const B_0 = await idsForPhasedRaws(all, bau, r => Math.abs(r.ph) < EPS);
+    return { buckets: { bestand: union(B_0, uncl) }, hidden: B_gt };
+  }
+  // Endzustand: rp>0 -> abgerissen -> hidden; bp>0 -> bereits gebaut; bp==0 ohne rp -> Bestand
+  if (g.isEnd) {
+    const R_pos = await idsForPhasedRaws(all, rueck, r => r.ph > EPS);
+    const B_pos = await idsForPhasedRaws(all, bau, r => r.ph > EPS);
+    const B_0 = await idsForPhasedRaws(all, bau, r => Math.abs(r.ph) < EPS);
+    return { buckets: { already_built: minus(B_pos, R_pos), bestand: minus(B_0, R_pos), unclassified: uncl },
+             hidden: R_pos };
+  }
   const P = g.phases || [];
   const pMin = P.length ? Math.min(...P) : 0;
-  const pMax = g.isEnd ? Infinity : (P.length ? Math.max(...P) : 0);
+  const pMax = P.length ? Math.max(...P) : 0;
   const B_eq = await idsForPhasedRaws(all, bau, r => inP(P, r));
   const R_eq = await idsForPhasedRaws(all, rueck, r => inP(P, r));
   const B_gt = await idsForPhasedRaws(all, bau, r => r.ph > pMax + EPS);          // noch nicht gebaut
   const R_lt = await idsForPhasedRaws(all, rueck, r => r.ph > EPS && r.ph < pMin - EPS); // bereits abgerissen
-  const R_gt = g.isEnd ? await idsForPhasedRaws(all, rueck, r => r.ph > EPS) : []; // Endzustand: rueck>0 -> weg
   const B_lt = await idsForPhasedRaws(all, bau, r => r.ph > EPS && r.ph < pMin - EPS);
   const B_0  = await idsForPhasedRaws(all, bau, r => Math.abs(r.ph) < EPS);
-  const allPh = await idsForRaws(all, DATA.allRaws || []);
-  const hidden = union(B_gt, R_lt, R_gt);
+  const hidden = union(B_gt, R_lt);
   const buckets = {
     current_build: B_eq,
     current_demolish: minus(R_eq, B_eq),
     already_built: minus(B_lt, R_eq, R_lt, B_eq),
     bestand: minus(B_0, R_eq, R_lt, B_eq),
-    unclassified: minus(all, allPh)
+    unclassified: uncl
   };
   return { buckets, hidden };
 }
