@@ -85,7 +85,7 @@ async function computeBuckets(api, g, all) {
   if (g.isBest) {
     const B_gt = await idsForPhasedRaws(all, bau, r => r.ph > EPS);
     const B_0 = await idsForPhasedRaws(all, bau, r => Math.abs(r.ph) < EPS);
-    return { buckets: { bestand: union(B_0, uncl) }, hidden: B_gt };
+    return { buckets: { bestand: B_0, unclassified: uncl }, hidden: B_gt };
   }
   // Endzustand: rp>0 -> abgerissen -> hidden; bp>0 -> bereits gebaut; bp==0 ohne rp -> Bestand
   if (g.isEnd) {

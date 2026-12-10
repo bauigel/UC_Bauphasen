@@ -291,6 +291,7 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
         self.assertIn("minus(B_0, R_pos)", js)                # Endzustand: rp>0 nicht als Bestand
+        self.assertIn("bestand: B_0, unclassified: uncl", js) # Bestand: unclassified eigener Bucket
         self.assertIn("isBest", js)                           # Bestand: nur bp==0 sichtbar
         self.assertIn("function log(", js)
         self.assertIn("toISOString()", js)                     # Zeitstempel
