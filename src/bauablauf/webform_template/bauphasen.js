@@ -223,13 +223,13 @@ async function showGroup(g) {
   }
   await api.setAllElementsVisible(false, "geometry");
   await api.setElementsVisible(true, visible);          // hidden bleibt unsichtbar
-  await api.setElementsSelected(true, activeIds);
+  await api.clearSelection();                           // nach Phasenwahl nichts selektiert
   if (activeIds.length) await api.zoomToObjects(activeIds.join(";"));
   else await api.zoomToVisible();
 
   setInfo(g.label + ": " + total + " Objekte");
-  log("showGroup '" + g.label + "' fertig: " + total + " Objekte, aktiv " + activeIds.length +
-      ", Selektion/Zoom " + (now() - t1).toFixed(0) + " ms, gesamt " + (now() - t0).toFixed(0) + " ms");
+  log("showGroup '" + g.label + "' fertig: " + total + " Objekte, Zoom auf " + activeIds.length +
+      " aktive, " + (now() - t1).toFixed(0) + " ms, gesamt " + (now() - t0).toFixed(0) + " ms");
 }
 
 async function showAll() {
@@ -239,6 +239,7 @@ async function showAll() {
   activeLabel = null;
   document.querySelectorAll("button.phase").forEach(b => b.classList.remove("active"));
   await api.setAllElementsVisible(true, "geometry");
+  await api.clearSelection();
   await api.setActiveColorScheme("");   // Reset
   setInfo("alle Objekte sichtbar");
   log("showAll fertig (" + (now() - t0).toFixed(0) + " ms)");
