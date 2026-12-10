@@ -299,6 +299,9 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn("clearSelection()", js)                 # nach Phasenwahl keine Selektion
         self.assertIn("removeColorItem(iid)", js)             # stale a:0-Items werden entfernt, nicht nur setColorItemData
         self.assertIn("colorObj.r / 255", js)                 # VDC clamped Farbkanäle >1 auf 1 -> Floats 0..1 senden
+        self.assertIn("computeBuckets(api, g, all, allPh)", js)  # allRaws-Filter wird einmalig vorbelegt
+        self.assertIn("[...new Set(ids)]", js)                # idsForRaws dedupliziert Treffer
+        self.assertNotIn("SmartSet", js)                      # kein veraltetes SmartSet-Design mehr
         self.assertNotIn("setElementsSelected(true", js)
         self.assertIn("isBest", js)                           # Bestand: nur bp==0 sichtbar
         self.assertIn("function log(", js)
@@ -480,6 +483,31 @@ class TestWebformData(unittest.TestCase):
         parsed = jsonmod.loads(txt[len("window.BAUPHASEN_DATA = "):].rstrip().rstrip(";"))
         self.assertEqual(parsed["prefix"], "UC_Bauablauf")
         self.assertEqual(parsed["groups"][0]["label"], "Phase 3")
+
+    def test_mehrere_datentypen_pro_raw(self):
+        """raw_types: pro (Property, xs-Datentyp) ein allRaws-Eintrag; Doppelnennung bau+rueck dedupliziert."""
+        from bauablauf.export_webform import build_webform_data
+        groups = [{"label": "Phase 4", "phases": [4.0], "isBest": False, "isEnd": False}]
+        combos = [
+            # dieselbe Property in Bau- UND Rueck-Liste -> rueck gewinnt, kein Duplikat;
+            # Rohwert "4" mit zwei IFC-Typen -> zwei allRaws-Eintraege (xs:int + xs:double)
+            {"pset": "P", "prop": "Bauphase", "raws": {"4": "IFCINTEGER"},
+             "raw_types": {"4": ["IFCINTEGER", "IFCREAL"]}, "is_rueck": False},
+            {"pset": "P", "prop": "Bauphase", "raws": {"4": "IFCINTEGER"},
+             "raw_types": {"4": ["IFCINTEGER", "IFCREAL"]}, "is_rueck": True},
+        ]
+        colors = {"current_build": cat.THEME["current_build"]}
+        data = build_webform_data(groups, [("P", "Bauphase")], [("P", "Bauphase")], combos, colors)
+        entries = [(r["raw"], r["dt"], r["isRueck"]) for r in data["allRaws"]]
+        self.assertEqual(entries, [("4", "xs:double", True), ("4", "xs:int", True)])
+        self.assertEqual(data["properties"]["bau"][0]["datatype"], "xs:int")        # erster Typ (Back-Kompat.)
+        self.assertEqual(data["properties"]["bau"][0]["datatypes"], ["xs:double", "xs:int"])
+        self.assertEqual(data["properties"]["rueck"][0]["datatypes"], ["xs:double", "xs:int"])
+
+    def test_kein_toter_code_im_export(self):
+        import bauablauf.export_webform as ew
+        src = open(ew.__file__, encoding="utf-8").read()
+        self.assertNotIn("_group_has_phase", src)             # ungenutzte Funktion entfernt
 
 
 if __name__ == "__main__":

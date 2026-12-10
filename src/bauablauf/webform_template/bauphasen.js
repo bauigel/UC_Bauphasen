@@ -3,11 +3,11 @@
 //  - vdcApp ist globale Variable (nicht window.vdcApp), erst nach 'load' verfuegbar
 //  - Property-Namen: "Pset:Property"; filterByProperty(all, name, dt, raw, false, "geometry")
 //  - setElementsVisible/Selected mit JS-Array; zoomToObjects mit Semikolon-String
-//  - ColorScheme: addColorScheme({name}) -> {id}; addColorItem(schemeId,{color,name}) -> {id};
+//  - ColorScheme: addColorScheme({name}) -> {id}; addColorItem(schemeId, {color:{r,g,b,a} als
+//    FLOATS 0..1 — VDC clampt Werte >1 auf 1, sonst wird alles ausser Rot weiss —, name,
+//    outline:true}) -> {id}; removeColorItem(id) + Neu-Anlegen statt setColorItemData;
 //    addElementsToColorItem(itemId, jsArray) (NICHT String!); setActiveColorScheme(schemeId);
-//    Reset: setActiveColorScheme("")
-//  - SmartSet: addPropertyTypeBookmark({name, PropertyTypes:{geometry:[{name, rules:[{op:"eq",value}]}]}})
-//    -> GUID; activatePropertyTypeBookmark(guid)
+//    Reset: setActiveColorScheme(""); Reuse per getColorSchemeList/getColorSchemeData
 function A() {
   if (typeof vdcApp !== "undefined" && vdcApp) return vdcApp;
   if (typeof desiteAPI !== "undefined" && desiteAPI) return desiteAPI;
@@ -65,7 +65,7 @@ async function idsForRaws(all, raws) {
     log("filterByProperty '" + r.prop + "' = '" + r.raw + "' -> " + part.length + " Treffer (" + (now() - t0).toFixed(0) + " ms)");
     ids = ids.concat(part);
   }
-  return ids;
+  return [...new Set(ids)];   // Duplikate entfernen (Raw kann unter mehreren dt matchen)
 }
 
 function union() { const s = new Set(); for (const a of arguments) for (const id of a) s.add(id); return [...s]; }
@@ -77,9 +77,9 @@ async function idsForPhasedRaws(all, raws, pred) { return idsForRaws(all, (raws 
 
 // Buckets + hidden nach Logik aus categorize.py (categorize_for_phase_group):
 // hidden = bp > phaseMax ODER 0 < rp < phaseMin (noch nicht gebaut / bereits abgerissen)
-async function computeBuckets(api, g, all) {
+async function computeBuckets(api, g, all, allPh) {
   const bau = g.bauRaws || [], rueck = g.rueckRaws || [];
-  const allPh = await idsForRaws(all, DATA.allRaws || []);
+  if (!allPh) allPh = await idsForRaws(all, DATA.allRaws || []);   // buildAllSchemes legt allPh einmalig vor
   const uncl = minus(all, allPh);
   // Bestand (Phase 0): nur bp==0 (+ ohne Phaseninfo); bp>0 -> hidden
   if (g.isBest) {
@@ -124,9 +124,12 @@ async function buildAllSchemes() {
   log("buildAllSchemes gestartet (" + DATA.groups.length + " Gruppen)");
   const all = await api.getAllElements("geometry");
   log("getAllElements -> " + all.length + " Elemente (" + (now() - t0).toFixed(0) + " ms)");
+  const tAll = now();
+  const allPh = await idsForRaws(all, DATA.allRaws || []);   // einmalig fuer ALLE Gruppen (teuerster Filter)
+  log("allRaws-Filter -> " + allPh.length + " Objekte mit Phaseninfo (" + (now() - tAll).toFixed(0) + " ms)");
   for (const g of DATA.groups) {
     const tg = now();
-    const { buckets } = await computeBuckets(api, g, all);   // hidden ist nicht im Scheme
+    const { buckets } = await computeBuckets(api, g, all, allPh);   // hidden ist nicht im Scheme
     const sid = await ensureScheme(api, "Bauphasen " + g.label);
     await api.removeAllElementsFromColorScheme(sid);
     for (const [bucket, bucketIds] of Object.entries(buckets)) {

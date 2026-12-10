@@ -79,6 +79,7 @@ class FileData:
     pset_props: dict = field(default_factory=dict)           # psetName -> set(propName)
     typed_values: dict = field(default_factory=dict)          # raw -> {"count":int, "type":str} (alle Ziel-PSets/Props)
     searchset_raws: dict = field(default_factory=dict)        # (pset, prop) -> {raw: type}
+    searchset_raw_types: dict = field(default_factory=dict)   # (pset, prop) -> {raw: {type,...}} ALLE IFC-Typen pro Rohwert
     bbox: dict | None = None                                  # {"min":[x,y,z],"max":[x,y,z]} aus Placements (IFC-Koord., Z-up)
 
 
@@ -221,6 +222,8 @@ def _collect_typed_values(f, target_psets, all_props, data: FileData) -> None:
             sr = data.searchset_raws.setdefault((str(nm), str(pn)), {})
             if raw not in sr:
                 sr[raw] = typ
+            if typ:
+                data.searchset_raw_types.setdefault((str(nm), str(pn)), {}).setdefault(raw, set()).add(typ)
 
 
 def _collect_bbox(f, data: FileData) -> None:

@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen an diesem Projekt.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/). Die aktuelle Projektversion steht in `pyproject.toml`.
 
+## [Unreleased]
+
+### Fixed
+- **WebForm-Datentypen:** alle IFC-Typen pro Rohwert werden erfasst (`searchset_raw_types` in `ifcmodel.py`) und exportiert — `allRaws` enthält pro (Property, xs-Datentyp) **einen** Eintrag, `properties` zusätzlich `datatypes` (Liste aller Typen). VDC 4.2 kann dieselbe Property mit verschiedenen xs-Typen führen (z. B. `xs:int` und `xs:double`); bisher wurde nur mit dem ersten Typ gefiltert, Objekte mit anderem Typ wären in „unclassified" gefallen. Das JS bündelt bereits nach `prop|dt` und filtert dann je dt einmal. Doppelnennung einer Property in Bau- und Rückbau-Liste wird dedupliziert (Rückbau gewinnt).
+- **WebForm-Performance:** der `allRaws`-Filter (teuerster `filterByProperty`-Call) wird in `buildAllSchemes` **einmalig** berechnet und an `computeBuckets` übergeben — nicht mehr pro Phasen-Gruppe. `idsForRaws` dedupliziert die Treffer per Set (derselbe Rohwert kann unter mehreren dt matchen).
+- **Cleanup:** ungenutzte Funktion `_group_has_phase` in `export_webform.py` entfernt; veralteter SmartSet-Kommentar im JS-Template korrigiert.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

@@ -3,7 +3,7 @@
 Erzeugt ein komplettes, self-contained WebForm-Modul ``bauphasen.module/``:
 - ``data.js`` mit den Regeln (Property-Namen im VDC-Format ``Pset:Property``,
   pro Phasen-Gruppe die Rohwerte, THEME-Farben) — **keine GUIDs**, das WebForm
-  filtert zur Laufzeit per ``filterByProperty``/SmartSets, damit es bei
+  filtert zur Laufzeit per ``filterByProperty`` und legt ColorSchemes an, damit es bei
   IFC-Aenderungen (neue GUIDs, gleiche Property-Werte) gueltig bleibt.
 - statische Templates aus ``webform_template/`` (config.json, index.html, bauphasen.js).
 
@@ -17,7 +17,7 @@ import shutil
 
 from .util import log, js_str, hex_to_rgb, rgb_to_int_arr
 from . import phases as _ph
-from .phases import coerce_phase_val, EPSILON
+from .phases import coerce_phase_val
 
 _TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webform_template")
 
@@ -60,44 +60,68 @@ def _raw_phase(raw: str):
     return float(v)
 
 
-def _group_has_phase(group: dict, phase: float) -> bool:
-    for p in group.get("phases", []):
-        if isinstance(p, (int, float)) and abs(p - phase) < EPSILON:
-            return True
-    return False
-
-
 def build_webform_data(groups: list, bau_props: list, rueck_props: list,
                        combos: list, theme_colors: dict) -> dict:
     """Baut das data.js-Objekt (Regeln only, keine GUIDs).
 
-    combos: [{pset, prop, raws: {raw: ifcType}, is_rueck}] (aggregiert ueber alle Dateien).
+    combos: [{pset, prop, raws: {raw: ifcType}, raw_types: {raw: [ifcType,...]},
+              is_rueck}] (aggregiert ueber alle Dateien).
     """
     bau_names = [f"{pset}:{prop}" for pset, prop in bau_props]
     rueck_names = [f"{pset}:{prop}" for pset, prop in rueck_props]
-    dt_by_prop = {}
+    rueck_set = set(rueck_names)
+
+    # Datentypen pro Property: "datatype" = erster bekannter IFC-Typ (Back-Kompat.),
+    # "datatypes" = ALLE Typen — VDC kann dieselbe Property mit verschiedenen
+    # xs-Typen fuehren (z. B. xs:int UND xs:double), dann muss pro dt gefiltert werden.
+    first_dt = {}
+    all_dts = {}
     for c in combos:
         name = f"{c['pset']}:{c['prop']}"
-        # Datentyp: erster bekannter IFC-Typ des Props
+        if name in all_dts:
+            continue
+        types = set()
+        raw_types = c.get("raw_types") or {}
         for raw, t in c["raws"].items():
-            if t and name not in dt_by_prop:
-                dt_by_prop[name] = _xs_type(t)
+            if t:
+                if name not in first_dt:
+                    first_dt[name] = _xs_type(t)
+                types.add(_xs_type(t))
+            for t2 in raw_types.get(raw, ()):
+                if t2:
+                    types.add(_xs_type(t2))
+        all_dts[name] = sorted(types) or ["xs:string"]
     properties = {
-        "bau": [{"name": n, "datatype": dt_by_prop.get(n, "xs:string")} for n in bau_names],
-        "rueck": [{"name": n, "datatype": dt_by_prop.get(n, "xs:string")} for n in rueck_names],
+        "bau": [{"name": n, "datatype": first_dt.get(n, all_dts.get(n, ["xs:string"])[0]),
+                 "datatypes": all_dts.get(n, ["xs:string"])} for n in bau_names],
+        "rueck": [{"name": n, "datatype": first_dt.get(n, all_dts.get(n, ["xs:string"])[0]),
+                   "datatypes": all_dts.get(n, ["xs:string"])} for n in rueck_names],
     }
 
-    # alle Rohwerte mit ihrer Phasenzahl (ph) — global; Zuordnung rechnet das JS
+    # alle Rohwerte mit ihrer Phasenzahl (ph) — global; Zuordnung rechnet das JS.
+    # Pro (Property, xs-Datentyp) EIN Eintrag (JS buendelt nach prop|dt zu je einem
+    # filterByProperty-Call). Doppelnennung einer Property in Bau- und Rueck-Liste
+    # wird dedupliziert — rueck gewinnt (isRueck = Name in rueck-Liste).
     all_raws = []
+    seen = set()
     for c in combos:
         name = f"{c['pset']}:{c['prop']}"
-        dt = dt_by_prop.get(name, "xs:string")
+        is_rueck = name in rueck_set
+        raw_types = c.get("raw_types") or {}
         for raw in c["raws"]:
             ph = _raw_phase(raw)
             if ph is None:
                 continue
-            all_raws.append({"prop": name, "dt": dt, "raw": raw, "ph": ph,
-                             "isRueck": bool(c.get("is_rueck")) and name in rueck_names})
+            dts = {_xs_type(t) for t in raw_types.get(raw, ()) if t}
+            if c["raws"].get(raw):
+                dts.add(_xs_type(c["raws"][raw]))
+            for dt in sorted(dts) or ["xs:string"]:
+                key = (name, dt, raw)
+                if key in seen:
+                    continue
+                seen.add(key)
+                all_raws.append({"prop": name, "dt": dt, "raw": raw, "ph": ph,
+                                 "isRueck": is_rueck})
 
     js_groups = []
     for g in groups:

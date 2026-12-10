@@ -366,17 +366,26 @@ def run(argv=None) -> int:
 
     # Searchset-Rohwerte ueber alle Dateien aggregieren (xml/timeliner/webform)
     agg = {}
+    agg_types = {}
     for fd in file_datas:
         for key, raws in fd.searchset_raws.items():
             agg.setdefault(key, {}).update(raws)
+        for key, raws in getattr(fd, "searchset_raw_types", {}).items():
+            tgt = agg_types.setdefault(key, {})
+            for raw, types in raws.items():
+                tgt.setdefault(raw, set()).update(types)
     combos = []
     for pset in psets:
         for prop in props_bau:
             if (pset, prop) in agg:
-                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": False})
+                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)],
+                               "raw_types": {r: sorted(t) for r, t in agg_types.get((pset, prop), {}).items()},
+                               "is_rueck": False})
         for prop in props_rueck:
             if (pset, prop) in agg:
-                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)], "is_rueck": True})
+                combos.append({"pset": pset, "prop": prop, "raws": agg[(pset, prop)],
+                               "raw_types": {r: sorted(t) for r, t in agg_types.get((pset, prop), {}).items()},
+                               "is_rueck": True})
 
     # 12) Exporte
     exports = {"bcsv", "bcr", "bcf", "xml", "timeliner", "errors", "webform"} if args.export == "all" else set(_split_csv(args.export))
