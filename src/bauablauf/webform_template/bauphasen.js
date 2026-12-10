@@ -162,8 +162,9 @@ async function ensureScheme(api, name) {
   return sch && sch.id ? sch.id : sch;
 }
 
-// ColorItem pro Bucket-Name wiederverwenden UND aktualisieren (setColorItemData),
-// damit alte Items mit a:0 aus frueheren Laeufen nicht haengen bleiben
+// ColorItem pro Bucket-Name: vorhandene Items mit gleichem Namen ENTFERNEN und neu
+// anlegen — setColorItemData aendert die Farbe in VDC 4.2 nicht zuverlaessig; alte
+// Items mit a:0 aus frueheren Laeufen wuerden sonst weiss bleiben.
 async function ensureColorItem(api, sid, bucket, colorObj) {
   // Farbe als Objekt {r,g,b,a} (0-255) im Feld "color" — String-"#hex" wird nicht geparst (a:0 -> weiss)
   const data = { color: { r: colorObj.r, g: colorObj.g, b: colorObj.b, a: colorObj.a },
@@ -172,8 +173,8 @@ async function ensureColorItem(api, sid, bucket, colorObj) {
   for (const iid of (items || [])) {
     const d = await api.getColorItemData(iid);
     if (d && d.name === bucket) {
-      await api.setColorItemData(iid, data);                  // Farbe/Alpha aktualisieren
-      return iid;
+      try { await api.removeColorItem(iid); }                 // Altlast (a:0) entfernen
+      catch (e) { await api.setColorItemData(iid, data); return iid; }  // Fallback
     }
   }
   const it = await api.addColorItem(sid, data);
