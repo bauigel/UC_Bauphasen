@@ -291,6 +291,7 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
         self.assertIn("#all, #build", html)                   # beide Buttons gleich hoch (gleiches padding)
+        self.assertIn("#all, #legend", html)                  # gleicher Abstand ueber/unter den Buttons
         self.assertNotIn('id="unclchk" checked', html)        # Default: nicht angehakt
         self.assertIn("let SHOW_UNCLASSIFIED = false", js)
         self.assertIn("minus(B_0, R_pos)", js)                # Endzustand: rp>0 nicht als Bestand
