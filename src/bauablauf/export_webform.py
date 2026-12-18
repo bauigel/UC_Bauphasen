@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 
+from . import __version__
 from .util import log, js_str, hex_to_rgb, rgb_to_int_arr
 from . import phases as _ph
 from .phases import coerce_phase_val
@@ -138,6 +139,7 @@ def build_webform_data(groups: list, bau_props: list, rueck_props: list,
     return {
         "schema": "UC-Bauablauf-WebForm",
         "version": 2,
+        "bauablaufVersion": __version__,
         "prefix": "",
         "dateMode": bool(_ph.PHASE_DATE.get("active")),
         "properties": properties,

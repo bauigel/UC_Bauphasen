@@ -283,6 +283,7 @@ class TestSyntheticIfc(unittest.TestCase):
         self.assertTrue(txt.startswith("window.BAUPHASEN_DATA = "))
         self.assertIn("CH_Ing_Uebergeordnet:Bauphase", txt)   # Pset:Property
         self.assertIn("2026-07-06T00:00:00", txt)              # Rohwert der Phase
+        self.assertIn('"bauablaufVersion"', txt)               # Programmversion im data.js (Footer)
         self.assertNotIn("wallGID1", txt)                      # keine GUIDs im Export
         self.assertNotIn("wallErrGID", txt)
         # Logging-Checkbox + log()-Aufrufe im Template
@@ -290,6 +291,9 @@ class TestSyntheticIfc(unittest.TestCase):
         js = open(os.path.join(mod, "bauphasen.js"), encoding="utf-8").read()
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
+        self.assertIn('id="footer"', html)                     # Footer: Version + Properties in kleiner Schrift
+        self.assertIn("#footer", html)
+        self.assertIn("function renderFooter(", js)
         self.assertIn("#all, #build", html)                   # beide Buttons gleich hoch (gleiches padding)
         self.assertIn("#all, #legend", html)                  # gleicher Abstand ueber/unter den Buttons
         self.assertNotIn('id="unclchk" checked', html)        # Default: nicht angehakt
@@ -483,6 +487,8 @@ class TestWebformData(unittest.TestCase):
         parsed = jsonmod.loads(txt[len("window.BAUPHASEN_DATA = "):].rstrip().rstrip(";"))
         self.assertEqual(parsed["prefix"], "UC_Bauablauf")
         self.assertEqual(parsed["groups"][0]["label"], "Phase 3")
+        from bauablauf import __version__
+        self.assertEqual(parsed["bauablaufVersion"], __version__)
 
     def test_mehrere_datentypen_pro_raw(self):
         """raw_types: pro (Property, xs-Datentyp) ein allRaws-Eintrag; Doppelnennung bau+rueck dedupliziert."""

@@ -271,8 +271,30 @@ function render() {
   }
 }
 
+// Footer: Programmversion + verwendete Bauteileigenschaften (Pset:Property, xs-Datentypen)
+function renderFooter() {
+  const el = document.getElementById("footer");
+  if (!el) return;
+  const v = document.createElement("div");
+  v.textContent = "bauablauf" + (DATA.bauablaufVersion ? " " + DATA.bauablaufVersion : "");
+  el.appendChild(v);
+  const byName = {};
+  for (const key of ["bau", "rueck"]) {
+    for (const p of ((DATA.properties || {})[key] || [])) {
+      const rec = byName[p.name] || (byName[p.name] = { dts: new Set() });
+      for (const dt of (p.datatypes || [p.datatype])) if (dt) rec.dts.add(dt);
+    }
+  }
+  for (const n of Object.keys(byName).sort()) {
+    const d = document.createElement("div");
+    d.textContent = n + " (" + Array.from(byName[n].dts).join(", ") + ")";
+    el.appendChild(d);
+  }
+}
+
 window.addEventListener("load", () => {
   render();
+  renderFooter();
   const chk = document.getElementById("logchk");
   if (chk) chk.addEventListener("change", async () => {
     LOG_ENABLED = chk.checked;
