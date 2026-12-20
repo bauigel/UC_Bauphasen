@@ -291,9 +291,11 @@ class TestSyntheticIfc(unittest.TestCase):
         js = open(os.path.join(mod, "bauphasen.js"), encoding="utf-8").read()
         self.assertIn('id="logchk"', html)
         self.assertIn('id="unclchk"', html)                   # Checkbox unclassified
-        self.assertIn('id="footer"', html)                     # Footer: Version + Properties in kleiner Schrift
-        self.assertIn("#footer", html)
+        self.assertIn('id="footer"', html)                     # Footer: nur Version, rechtsbuendig
+        self.assertIn("text-align: right", html)
         self.assertIn("function renderFooter(", js)
+        self.assertIn("function logProperties(", js)           # Properties nur noch im Logging
+        self.assertIn("if (LOG_ENABLED) logProperties()", js)
         self.assertIn("#all, #build", html)                   # beide Buttons gleich hoch (gleiches padding)
         self.assertIn("#all, #legend", html)                  # gleicher Abstand ueber/unter den Buttons
         self.assertNotIn('id="unclchk" checked', html)        # Default: nicht angehakt

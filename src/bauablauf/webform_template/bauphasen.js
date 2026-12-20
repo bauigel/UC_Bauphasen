@@ -271,13 +271,17 @@ function render() {
   }
 }
 
-// Footer: Programmversion + verwendete Bauteileigenschaften (Pset:Property, xs-Datentypen)
+// Footer: nur die Programmversion, rechtsbuendig
 function renderFooter() {
   const el = document.getElementById("footer");
   if (!el) return;
-  const v = document.createElement("div");
-  v.textContent = "bauablauf" + (DATA.bauablaufVersion ? " " + DATA.bauablaufVersion : "");
-  el.appendChild(v);
+  el.textContent = "bauablauf" + (DATA.bauablaufVersion ? " " + DATA.bauablaufVersion : "");
+}
+
+// verwendete Bauteileigenschaften (Pset:Property, xs-Datentypen) ins Logging —
+// log() gibt nur aus, wenn LOG_ENABLED (Checkbox "Logging") gesetzt ist
+function logProperties() {
+  log("bauablauf " + (DATA.bauablaufVersion || "?") + " — Bauteileigenschaften:");
   const byName = {};
   for (const key of ["bau", "rueck"]) {
     for (const p of ((DATA.properties || {})[key] || [])) {
@@ -285,11 +289,8 @@ function renderFooter() {
       for (const dt of (p.datatypes || [p.datatype])) if (dt) rec.dts.add(dt);
     }
   }
-  for (const n of Object.keys(byName).sort()) {
-    const d = document.createElement("div");
-    d.textContent = n + " (" + Array.from(byName[n].dts).join(", ") + ")";
-    el.appendChild(d);
-  }
+  for (const n of Object.keys(byName).sort())
+    log("  " + n + " (" + Array.from(byName[n].dts).join(", ") + ")");
 }
 
 window.addEventListener("load", () => {
@@ -300,6 +301,7 @@ window.addEventListener("load", () => {
     LOG_ENABLED = chk.checked;
     if (LOG_ENABLED) { const api = A(); if (api && api.showConsole) await api.showConsole(true); }
     log("Logging " + (LOG_ENABLED ? "aktiviert" : "deaktiviert"));
+    if (LOG_ENABLED) logProperties();
   });
   const uncl = document.getElementById("unclchk");
   if (uncl) {

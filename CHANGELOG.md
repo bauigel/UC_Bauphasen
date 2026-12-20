@@ -6,7 +6,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Ve
 ## [Unreleased]
 
 ### Added
-- **WebForm-Footer:** am Ende des Formulars (unter der Legende, kleine graue Schrift) werden die Programmversion und die verwendeten Bauteileigenschaften aufgelistet — `data.js` trägt dafür die `bauablaufVersion` (aus `__version__`), `index.html` das `#footer`-Div, und `bauphasen.js` rendert per `renderFooter()` beim `load` die Version sowie pro Property `Pset:Property (xs-Datentypen)` (Bau-/Rückbau-Liste gemergt, Datentypen dedupliziert).
+- **WebForm-Footer:** unten rechtsbündig (kleine graue Schrift) wird nur die Programmversion angezeigt — `data.js` trägt die `bauablaufVersion` (aus `__version__`), `index.html` das rechtsbündige `#footer`-Div, `bauphasen.js` rendert per `renderFooter()` die Version. Die verwendeten Bauteileigenschaften (`Pset:Property` mit allen xs-Datentypen, Bau-/Rückbau-Liste gemergt, Datentypen dedupliziert) werden nur noch im **Logging** ausgegeben, sobald die Checkbox „Logging" aktiviert ist (`logProperties()` im logchk-Handler).
 
 ### Fixed
 - **WebForm-Datentypen:** alle IFC-Typen pro Rohwert werden erfasst (`searchset_raw_types` in `ifcmodel.py`) und exportiert — `allRaws` enthält pro (Property, xs-Datentyp) **einen** Eintrag, `properties` zusätzlich `datatypes` (Liste aller Typen). VDC 4.2 kann dieselbe Property mit verschiedenen xs-Typen führen (z. B. `xs:int` und `xs:double`); bisher wurde nur mit dem ersten Typ gefiltert, Objekte mit anderem Typ wären in „unclassified" gefallen. Das JS bündelt bereits nach `prop|dt` und filtert dann je dt einmal. Doppelnennung einer Property in Bau- und Rückbau-Liste wird dedupliziert (Rückbau gewinnt).
