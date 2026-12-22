@@ -11,7 +11,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import os
 
 from .util import log
 
@@ -297,14 +296,6 @@ def load_annotations_file(path: str) -> dict:
     return out
 
 
-def save_annotations_file(annotations: dict, path: str) -> None:
-    from datetime import datetime
-    data = {"version": 1, "exported": datetime.now().isoformat(), "annotations": annotations}
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=2)
-        fh.write("\n")
-
-
 # ── Phasen-Extraktion-CSV (JS _peExportCSV) ─────────────────────────────
 def write_extraction_csv(rows: list[dict], path: str) -> None:
     """rows: [{raw, count, res, manual}] — BOM, Kopfzeile, CRLF, immer quoting."""
@@ -334,7 +325,10 @@ def math_isfinite(v) -> bool:
 
 
 def parse_extraction_csv(path: str) -> dict:
-    """Import der Extraktions-CSV: liefert {raw: manuelle Nummer} (Spalte 'Manuell')."""
+    """Import der Extraktions-CSV: liefert {raw: manuelle Nummer} (Spalte 'Manuell').
+
+    Wird vom Test test_extraction_csv (Roundtrip write->parse) genutzt.
+    """
     with open(path, "r", encoding="utf-8-sig", newline="") as fh:
         text = fh.read()
     rows = list(csv.reader(io.StringIO(text), delimiter=";", quotechar='"', doublequote=True))
@@ -342,7 +336,6 @@ def parse_extraction_csv(path: str) -> dict:
     if not rows:
         return {}
     header = [c.strip().lower() for c in rows[0]]
-    sep = ";"
     idx_raw = next((i for i, h in enumerate(header) if "attribut" in h), 0)
     idx_man = next((i for i, h in enumerate(header) if "manuell" in h), None)
     if idx_man is None:
@@ -360,3 +353,4 @@ def parse_extraction_csv(path: str) -> dict:
             if f is not None:
                 out[raw] = f
     return out
+

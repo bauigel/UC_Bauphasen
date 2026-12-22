@@ -394,34 +394,6 @@ def extract_elements(path: str, psets: list[str], props_bau: list[str], props_ru
     return elements, status_map, errors
 
 
-def load_ifc(path: str, psets: list[str], props_bau: list[str], props_rueck: list[str],
-             status_source: dict | None = None, status_enabled: bool = True) -> FileData:
-    """Komfortfunktion (scan + extract in einem Durchlauf, nur wenn Datum-Modus inaktiv)."""
-    data = scan_ifc(path, psets, props_bau, props_rueck)
-    elements, status_map, errors = extract_elements(path, psets, props_bau, props_rueck, status_source, status_enabled)
-    data.elements = elements
-    data.status_map = status_map
-    data.errors = errors
-    return data
-
-
-def merge_file_data(all_elements: list[Element], file_datas: list[FileData]) -> tuple[list[Element], dict]:
-    """Konkateniert Elemente aller Dateien und baut die gemergte Status-Map (spaetere Datei gewinnt)."""
-    status_map: dict[str, str] = {}
-    for fd in file_datas:
-        for gid, val in fd.status_map.items():
-            status_map[gid] = val
-    elements: list[Element] = []
-    for fd in file_datas:
-        for e in fd.elements:
-            e.status = status_map.get(e.global_id)
-            elements.append(e)
-    errors: list[PhaseError] = []
-    for fd in file_datas:
-        errors.extend(fd.errors)
-    return elements, status_map, errors
-
-
 def merge_typed_values(file_datas: list[FileData]) -> dict:
     """Merged die typed-Rohwerte aller Dateien (JS: counts summieren, erster Typ gewinnt)."""
     merged: dict = {}

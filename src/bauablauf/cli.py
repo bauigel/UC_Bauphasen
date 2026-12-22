@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import glob as globmod
-import math
 import os
 import sys
 
@@ -24,8 +23,7 @@ from .phases import (PHASE_PARSE, PHASE_MANUAL, PHASE_OFFSET, PHASE_CHAIN_STEP,
                      build_phase_config, get_export_phase_groups, fallback_phase_groups,
                      detect_date_mode, apply_date_phase_durations, coerce_phase_val, phase_key)
 from . import categorize as cat
-from .categorize import (THEME, status_config, effective_statuses, apply_color_override,
-                         DEFAULT_STATUSES, DEFAULT_STATUS_SOURCE)
+from .categorize import status_config, apply_color_override
 from . import settings as st
 from .ifcmodel import scan_ifc, extract_elements, merge_typed_values, collect_valid_demolish_values
 from .export_bimcollab import export_bcsv, export_bcr

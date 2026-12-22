@@ -5,13 +5,11 @@ bcsv: LF-Zeilenumbrueche.  bcr: CRLF (von BIMcollab so verlangt).
 """
 from __future__ import annotations
 
-import math
 from datetime import datetime, timezone
 
 from .util import uuid4, esc_xml, js_str, log
 from . import phases as _ph
-from .phases import fmt_phase_label
-from .categorize import THEME, effective_statuses, status_sv_color
+from .categorize import effective_statuses, status_sv_color
 
 SET_TITLE = "UC_Modellbasierte_Planung_Bauablauf"   # im HTML hartkodiert
 

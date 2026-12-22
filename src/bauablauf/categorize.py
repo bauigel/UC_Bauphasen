@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 
-from .util import EPSILON, hex_to_rgb, hex_to_bcf, argb_to_ifc, rgb_to_int_arr
+from .util import EPSILON, hex_to_rgb, hex_to_bcf, rgb_to_int_arr
 from .phases import t_label
 
 # ── Zentrales Farb-Theme (alle Formate an einer Stelle, wie THEME im HTML) ──
@@ -218,10 +218,6 @@ def sv_color(cat_key: str) -> list[int]:
     rgb = theme["rgb"]
     alpha = 0x80 if cat_key == "current_demolish" else 0xFF
     return [round(rgb[0] * 255), round(rgb[1] * 255), round(rgb[2] * 255), alpha]
-
-
-def bcf_color(cat_key: str) -> str:
-    return THEME[cat_key]["bcf"]
 
 
 def status_sv_color(s: dict) -> list[int]:

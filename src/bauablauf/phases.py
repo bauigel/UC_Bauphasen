@@ -205,16 +205,6 @@ def phase_date_label(p):
     return None
 
 
-def phase_key_label(key: str):
-    if PHASE_DATE.get("active"):
-        m = re.match(r"^Phase (.+)$", str(key))
-        if m:
-            o = PHASE_DATE["byOrdinal"].get(m.group(1))
-            if o and o.get("dateStr"):
-                return o["dateStr"]
-    return None
-
-
 def fmt_phase_label(p) -> str:
     """JS _fmtPhaseLabel (lokalisiert)."""
     if p == "Endzustand":

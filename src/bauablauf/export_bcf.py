@@ -141,7 +141,7 @@ def _viewpoint_bcfv(vp_guid, vis, color_groups, cam) -> str:
 
 def export_bcf(path: str, groups: list, elements: list, annotations: dict,
                author: str, viewpoint=None, top_view: bool = False,
-               bbox=None, skip_uncl: bool = False, status_src=None) -> None:
+               bbox=None, skip_uncl: bool = False) -> None:
     """Schreibt <pfx>.bcf (ZIP, stored): bcf.version, project.bcfp, je Gruppe ein Topic-Ordner."""
     date_str = _bcf_date_str()
     cam = bcf_camera(viewpoint, top_view, bbox)

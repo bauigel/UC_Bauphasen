@@ -12,11 +12,12 @@ API-Aufrufe im JS basieren auf Live-Probes am VDC 4.2 (siehe Plan 0.3.0).
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 
 from . import __version__
-from .util import log, js_str, hex_to_rgb, rgb_to_int_arr
+from .util import log, hex_to_rgb, rgb_to_int_arr
 from . import phases as _ph
 from .phases import coerce_phase_val
 
@@ -50,13 +51,7 @@ def _color_obj(entry: dict) -> dict:
 def _raw_phase(raw: str):
     """Phase (Zahl) eines Rohwerts im aktuellen Modus (numerisch/Datum), sonst None."""
     v = coerce_phase_val(raw)
-    if v is None:
-        return None
-    try:
-        import math
-        if not math.isfinite(v):
-            return None
-    except (TypeError, ValueError):
+    if v is None or not math.isfinite(v):
         return None
     return float(v)
 

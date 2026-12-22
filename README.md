@@ -154,7 +154,7 @@ das waere ein bewusster Architekturwechsel.
 ## Tests
 
 ```
-python -m unittest discover -s tests
+python3 -m unittest discover -s tests
 ```
 
 Unit-Tests (Phasen-Parsing, Datum-Modus, Kategorisierung, Settings, synthetisches

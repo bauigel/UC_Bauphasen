@@ -9,7 +9,7 @@ Ablage entweder im Ordner examples/ im Projekt-Root oder ueber die
 Umgebungsvariable BAUABLAUF_REF_DIR (Pfad auf den Ordner mit den Dateien).
 Sind die Dateien nicht vorhanden, werden die Tests uebersprungen.
 
-Aufruf:  python -m unittest discover -s tests   (aus dem Projekt-Root)
+Aufruf:  python3 -m unittest discover -s tests   (aus dem Projekt-Root)
 """
 import os
 import re

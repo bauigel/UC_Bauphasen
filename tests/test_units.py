@@ -1,6 +1,6 @@
 """Unit-Tests: Phasen-Parsing, Datum-Modus, Kategorisierung, Settings, synthetisches IFC.
 
-Aufruf:  python -m unittest discover -s tests   (aus dem Projekt-Root)
+Aufruf:  python3 -m unittest discover -s tests   (aus dem Projekt-Root)
 """
 import os
 import sys
